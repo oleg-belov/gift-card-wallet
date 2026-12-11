@@ -39,10 +39,10 @@ Uint8List flate(String content) =>
 /// Content stream object (FlateDecode, length is not checked by the
 /// extractor).
 List<Object> contentObject(int objNum, String content) => [
-      '\n$objNum 0 obj\n<< /Length 99 /Filter /FlateDecode >>\nstream\n',
-      flate(content),
-      '\nendstream\nendobj\n',
-    ];
+  '\n$objNum 0 obj\n<< /Length 99 /Filter /FlateDecode >>\nstream\n',
+  flate(content),
+  '\nendstream\nendobj\n',
+];
 
 void main() {
   group('real voucher PDF', () {
@@ -93,11 +93,13 @@ void main() {
         expect(png.bytes.take(4), [0x89, 0x50, 0x4E, 0x47]); // PNG signature
         expect(String.fromCharCodes(png.bytes.skip(12).take(4)), 'IHDR');
         // IHDR: width/height as big-endian u32 at offsets 16/20.
-        final width = png.bytes[16] << 24 |
+        final width =
+            png.bytes[16] << 24 |
             png.bytes[17] << 16 |
             png.bytes[18] << 8 |
             png.bytes[19];
-        final height = png.bytes[20] << 24 |
+        final height =
+            png.bytes[20] << 24 |
             png.bytes[21] << 16 |
             png.bytes[22] << 8 |
             png.bytes[23];
@@ -114,7 +116,8 @@ void main() {
 
   group('synthetic CID-font PDF (array bfrange CMap)', () {
     test('decodes glyphs through the font CMap', () {
-      const cMap = '/CIDInit /ProcSet findresource begin\n'
+      const cMap =
+          '/CIDInit /ProcSet findresource begin\n'
           '12 dict begin\n'
           'begincmap\n'
           '1 beginbfrange\n'
@@ -135,13 +138,13 @@ void main() {
         contentObject(
           4,
           'BT /F1 20 Tf 5 100 Td '
-              '<0001> Tj 10 0 Td <0002> Tj 10 0 Td <0002> Tj 10 0 Td <0001> Tj '
-              '10 0 Td <0009> Tj 10 0 Td <0001> Tj 10 0 Td <0003> Tj 10 0 Td '
-              '<0004> Tj 10 0 Td <0001> Tj 10 0 Td <0009> Tj 10 0 Td <0005> Tj '
-              '10 0 Td <0004> Tj 10 0 Td <0006> Tj 10 0 Td <0008> Tj 10 0 Td '
-              '<0009> Tj 10 0 Td <0001> Tj 10 0 Td <0007> Tj 10 0 Td <0004> Tj '
-              '10 0 Td <0008> Tj 10 0 Td <0009> Tj 10 0 Td <0001> Tj 10 0 Td '
-              '<0006> Tj ET\n',
+          '<0001> Tj 10 0 Td <0002> Tj 10 0 Td <0002> Tj 10 0 Td <0001> Tj '
+          '10 0 Td <0009> Tj 10 0 Td <0001> Tj 10 0 Td <0003> Tj 10 0 Td '
+          '<0004> Tj 10 0 Td <0001> Tj 10 0 Td <0009> Tj 10 0 Td <0005> Tj '
+          '10 0 Td <0004> Tj 10 0 Td <0006> Tj 10 0 Td <0008> Tj 10 0 Td '
+          '<0009> Tj 10 0 Td <0001> Tj 10 0 Td <0007> Tj 10 0 Td <0004> Tj '
+          '10 0 Td <0008> Tj 10 0 Td <0009> Tj 10 0 Td <0001> Tj 10 0 Td '
+          '<0006> Tj ET\n',
         ),
       ]);
 
@@ -160,9 +163,9 @@ void main() {
         contentObject(
           3,
           'BT (2112 2462 7680 2960 28) Tj ET\n'
-              'BT (PIN 7195) Tj ET\n'
-              'BT (Wert 100 CHF) Tj ET\n'
-              'BT (200000000018022770) Tj ET\n',
+          'BT (PIN 7195) Tj ET\n'
+          'BT (Wert 100 CHF) Tj ET\n'
+          'BT (200000000018022770) Tj ET\n',
         ),
       ]);
 
@@ -179,7 +182,7 @@ void main() {
         contentObject(
           2,
           r'BT (Betrag \(Netto\) 100,00 CHF) Tj ET\n'
-              r'BT (PIN 7\06195) Tj ET\n',
+          r'BT (PIN 7\06195) Tj ET\n',
         ),
       ]);
 
@@ -191,7 +194,8 @@ void main() {
 
   group('synthetic bfchar CMap PDF', () {
     test('decodes bfchar mappings', () {
-      const cMap = 'begincmap\n'
+      const cMap =
+          'begincmap\n'
           '1 beginbfchar\n'
           '<0001> <0032>\n'
           '<0002> <0030>\n'
@@ -208,9 +212,9 @@ void main() {
         contentObject(
           4,
           'BT /F9 12 Tf <0001><0002><0003><0002>'
-              '<0001><0002><0003><0002>'
-              '<0001><0002><0003><0002>'
-              '<0001><0002><0003><0002> Tj ET\n',
+          '<0001><0002><0003><0002>'
+          '<0001><0002><0003><0002>'
+          '<0001><0002><0003><0002> Tj ET\n',
         ),
       ]);
 

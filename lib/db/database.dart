@@ -126,11 +126,10 @@ Future<String?> getSetting(DatabaseExecutor db, String key) async {
 
 /// Inserts or replaces a single setting value.
 Future<void> setSetting(DatabaseExecutor db, String key, String value) async {
-  await db.insert(
-    'settings',
-    {'key': key, 'value': value},
-    conflictAlgorithm: ConflictAlgorithm.replace,
-  );
+  await db.insert('settings', {
+    'key': key,
+    'value': value,
+  }, conflictAlgorithm: ConflictAlgorithm.replace);
 }
 
 /// Reads the stored crypto config, or null when no app PIN has been set up.
@@ -294,8 +293,9 @@ Future<Map<String, Object?>> encryptRawRow(
   }
   final initialBalance = map['initialBalance'];
   if (initialBalance is num) {
-    map['initialBalance'] =
-        await crypto.encryptField(_balanceToString(initialBalance));
+    map['initialBalance'] = await crypto.encryptField(
+      _balanceToString(initialBalance),
+    );
   } else if (initialBalance is String) {
     if (CardCrypto.isEncrypted(initialBalance)) {
       throw StateError(
@@ -406,10 +406,7 @@ class CardDao {
   Future<List<GiftCard>> getRefreshable(DateTime now) async {
     final all = await getAll();
     return all
-        .where(
-          (c) =>
-              c.isRefreshable(now) && !c.isRefreshCoolingDown(now),
-        )
+        .where((c) => c.isRefreshable(now) && !c.isRefreshCoolingDown(now))
         .toList()
       ..sort(_byEarliestExpiry);
   }
@@ -458,18 +455,33 @@ class TransactionDao {
   final CardCrypto? crypto;
 
   Future<int> insert(CardTransaction transaction) async {
-    return _db.insert(
-      'transactions',
-      await _encryptRow(transaction.toDbMap()),
-    );
+    return _db.insert('transactions', await _encryptRow(transaction.toDbMap()));
   }
 
   /// Newest first.
-  Future<List<CardTransaction>> listForCard(int cardId, {int limit = 100}) async {
+  Future<List<CardTransaction>> listForCard(
+    int cardId, {
+    int limit = 100,
+  }) async {
     final rows = await _db.query(
       'transactions',
       where: 'cardId = ?',
       whereArgs: [cardId],
+      orderBy: 'createdAt DESC, id DESC',
+      limit: limit,
+    );
+    final transactions = <CardTransaction>[];
+    for (final row in rows) {
+      transactions.add(await _decryptRow(row));
+    }
+    return transactions;
+  }
+
+  /// Rows of every card, newest first. Amounts are encrypted, so cross-card
+  /// totals have to be computed from these decrypted rows in Dart.
+  Future<List<CardTransaction>> listAll({int limit = 5000}) async {
+    final rows = await _db.query(
+      'transactions',
       orderBy: 'createdAt DESC, id DESC',
       limit: limit,
     );

@@ -33,7 +33,9 @@ ScannedCode? parseScannedCode(String raw) {
   var value = raw.trim();
   // Symbology identifiers ("]C1" for GS1-128) and GS/RS group separators
   // emitted by some scanners are not part of the logical content.
-  if (value.startsWith(']C1') || value.startsWith(']e0') || value.startsWith(']Q3')) {
+  if (value.startsWith(']C1') ||
+      value.startsWith(']e0') ||
+      value.startsWith(']Q3')) {
     value = value.substring(3).trim();
   }
   value = value

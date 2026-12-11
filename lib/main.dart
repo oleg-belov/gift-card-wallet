@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 import 'db/database.dart';
 import 'l10n/generated/app_localizations.dart';
@@ -10,6 +11,8 @@ import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Month names in the statistics follow the app language (en/de).
+  await initializeDateFormatting();
   // The cryptography_flutter plugin (AES-GCM/PBKDF2 via platform APIs,
   // pure-Dart fallback elsewhere) registers itself automatically.
   // The database must exist before any provider reads it.

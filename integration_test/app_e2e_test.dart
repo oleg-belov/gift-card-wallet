@@ -49,87 +49,110 @@ Future<void> main() async {
       if (finder.evaluate().isNotEmpty) return;
       await Future<void>.delayed(step);
     }
-    fail('Timed out waiting for ${finder.toString()} '
-        '(looked for ${timeout.inSeconds}s)');
+    fail(
+      'Timed out waiting for ${finder.toString()} '
+      '(looked for ${timeout.inSeconds}s)',
+    );
   }
 
-  testWidgets('full journey: setup → import → save → duplicate blocked',
-      (tester) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          databaseProvider.overrideWithValue(db),
-          cryptoConfiguredProvider.overrideWithValue(cryptoConfigured),
-        ],
-        child: const LidlGiftCardApp(),
-      ),
-    );
-    await tester.pump();
+  testWidgets(
+    'full journey: setup → import → save → duplicate blocked',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            cryptoConfiguredProvider.overrideWithValue(cryptoConfigured),
+          ],
+          child: const LidlGiftCardApp(),
+        ),
+      );
+      await tester.pump();
 
-    // --- First run: the PIN setup screen -------------------------------
-    expect(find.text('Protect your wallet'), findsOneWidget);
-    final pinFields = find.byType(TextFormField);
-    expect(pinFields, findsNWidgets(2));
-    await tester.enterText(pinFields.at(0), appPin);
-    await tester.enterText(pinFields.at(1), appPin);
-    await tester.pump();
-    await tester.tap(find.text('Enable protection'));
-    await settleUntil(tester, find.textContaining('No active cards.'),
-        timeout: const Duration(minutes: 2));
+      // --- First run: the PIN setup screen -------------------------------
+      expect(find.text('Protect your wallet'), findsOneWidget);
+      final pinFields = find.byType(TextFormField);
+      expect(pinFields, findsNWidgets(2));
+      await tester.enterText(pinFields.at(0), appPin);
+      await tester.enterText(pinFields.at(1), appPin);
+      await tester.pump();
+      await tester.tap(find.text('Enable protection'));
+      await settleUntil(
+        tester,
+        find.textContaining('No active cards.'),
+        timeout: const Duration(minutes: 2),
+      );
 
-    // --- Add the real voucher card through the entry sheet -------------
-    await tester.tap(find.text('Enter Code'));
-    await settleUntil(tester, find.text('Check Balance & Save Card'),
-        timeout: const Duration(seconds: 10));
+      // --- Add the real voucher card through the entry sheet -------------
+      await tester.tap(find.text('Enter Code'));
+      await settleUntil(
+        tester,
+        find.text('Check Balance & Save Card'),
+        timeout: const Duration(seconds: 10),
+      );
 
-    final sheetFields = find.byType(TextFormField);
-    expect(sheetFields, findsNWidgets(3)); // number, PIN, nickname
-    await tester.enterText(sheetFields.at(0), cardNumber);
-    await tester.enterText(sheetFields.at(1), voucherPin);
-    await tester.pump();
+      final sheetFields = find.byType(TextFormField);
+      expect(sheetFields, findsNWidgets(3)); // number, PIN, nickname
+      await tester.enterText(sheetFields.at(0), cardNumber);
+      await tester.enterText(sheetFields.at(1), voucherPin);
+      await tester.pump();
 
-    // The online check runs through the hidden WebView and fails against
-    // Lidl's WAF (see README "Known limitation") — that is the expected
-    // path here; it just has to take its time.
-    await tester.tap(find.text('Check Balance & Save Card'));
-    await settleUntil(tester, find.text('Balance check failed'),
-        timeout: const Duration(minutes: 5));
-    expect(find.text('Save anyway'), findsOneWidget);
+      // The online check runs through the hidden WebView and fails against
+      // Lidl's WAF (see README "Known limitation") — that is the expected
+      // path here; it just has to take its time.
+      await tester.tap(find.text('Check Balance & Save Card'));
+      await settleUntil(
+        tester,
+        find.text('Balance check failed'),
+        timeout: const Duration(minutes: 5),
+      );
+      expect(find.text('Save anyway'), findsOneWidget);
 
-    await tester.tap(find.text('Save anyway'));
-    await settleUntil(tester, find.textContaining('6028'),
-        timeout: const Duration(seconds: 10));
+      await tester.tap(find.text('Save anyway'));
+      await settleUntil(
+        tester,
+        find.textContaining('6028'),
+        timeout: const Duration(seconds: 10),
+      );
 
-    // The card landed in the wallet exactly once.
-    expect(find.text('1 active card'), findsOneWidget);
-    expect(find.textContaining('Card ending in'), findsOneWidget);
+      // The card landed in the wallet exactly once.
+      expect(find.text('1 active card'), findsOneWidget);
+      expect(find.textContaining('Card ending in'), findsOneWidget);
 
-    // --- Duplicate protection ------------------------------------------
-    await tester.tap(find.text('Enter Code'));
-    await settleUntil(tester, find.text('Check Balance & Save Card'),
-        timeout: const Duration(seconds: 10));
-    await tester.enterText(find.byType(TextFormField).at(0), cardNumber);
-    await tester.enterText(find.byType(TextFormField).at(1), voucherPin);
-    await tester.pump();
-    await tester.tap(find.text('Check Balance & Save Card'));
+      // --- Duplicate protection ------------------------------------------
+      await tester.tap(find.text('Enter Code'));
+      await settleUntil(
+        tester,
+        find.text('Check Balance & Save Card'),
+        timeout: const Duration(seconds: 10),
+      );
+      await tester.enterText(find.byType(TextFormField).at(0), cardNumber);
+      await tester.enterText(find.byType(TextFormField).at(1), voucherPin);
+      await tester.pump();
+      await tester.tap(find.text('Check Balance & Save Card'));
 
-    // The duplicate check runs before any network call — instant.
-    await settleUntil(
-      tester,
-      find.textContaining('already in your wallet'),
-      timeout: const Duration(seconds: 10),
-    );
-    expect(find.text('Save anyway'), findsNothing);
+      // The duplicate check runs before any network call — instant.
+      await settleUntil(
+        tester,
+        find.textContaining('already in your wallet'),
+        timeout: const Duration(seconds: 10),
+      );
+      expect(find.text('Save anyway'), findsNothing);
 
-    // Close the sheet (X in the header) — still exactly one card.
-    await tester.tap(find.byIcon(Icons.close).first);
-    await tester.pump();
-    await settleUntil(tester, find.textContaining('TOTAL BALANCE'),
-        timeout: const Duration(seconds: 10));
-    expect(find.text('1 active card'), findsOneWidget);
+      // Close the sheet (X in the header) — still exactly one card.
+      await tester.tap(find.byIcon(Icons.close).first);
+      await tester.pump();
+      await settleUntil(
+        tester,
+        find.textContaining('TOTAL BALANCE'),
+        timeout: const Duration(seconds: 10),
+      );
+      expect(find.text('1 active card'), findsOneWidget);
 
-    // (Lock-gate lifecycle behavior is covered by test/lock_gate_test.dart
-    // on the host — synthetic transitions would trip Flutter's lifecycle
-    // assertions here, since the runner already paused the real activity.)
-  }, timeout: const Timeout(Duration(minutes: 12)));
+      // (Lock-gate lifecycle behavior is covered by test/lock_gate_test.dart
+      // on the host — synthetic transitions would trip Flutter's lifecycle
+      // assertions here, since the runner already paused the real activity.)
+    },
+    timeout: const Timeout(Duration(minutes: 12)),
+  );
 }

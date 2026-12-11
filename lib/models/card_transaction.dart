@@ -39,6 +39,41 @@ class CardTransaction {
   /// Epoch milliseconds.
   final int createdAt;
 
+  /// The activity row for an online answer that moved the balance:
+  /// activation for the card's first query, afterwards a purchase (drop) or
+  /// a reload (increase). Null when the balance did not change — a repeated
+  /// answer is not worth logging.
+  static CardTransaction? balanceChange({
+    required int cardId,
+    required double previousBalance,
+    required double newBalance,
+    required bool firstQuery,
+    required int now,
+  }) {
+    final delta = newBalance - previousBalance;
+    final CardTransactionType type;
+    final double amount;
+    if (firstQuery) {
+      type = CardTransactionType.activation;
+      amount = newBalance;
+    } else if (delta < 0) {
+      type = CardTransactionType.spend;
+      amount = delta;
+    } else if (delta > 0) {
+      type = CardTransactionType.reload;
+      amount = delta;
+    } else {
+      return null;
+    }
+    return CardTransaction(
+      cardId: cardId,
+      type: type,
+      amount: amount,
+      balanceAfter: newBalance,
+      createdAt: now,
+    );
+  }
+
   CardTransaction copyWith({
     int? id,
     int? cardId,
@@ -82,7 +117,8 @@ class CardTransaction {
     return CardTransaction(
       id: map['id'] as int?,
       cardId: map['cardId'] as int,
-      type: cardTransactionTypeFromRaw(map['type'] as String?) ??
+      type:
+          cardTransactionTypeFromRaw(map['type'] as String?) ??
           CardTransactionType.edit,
       amount: parseAmount(map['amount']),
       balanceAfter: parseAmount(map['balanceAfter']),

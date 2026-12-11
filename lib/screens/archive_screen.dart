@@ -6,7 +6,9 @@ import '../l10n/generated/app_localizations.dart';
 import '../models/gift_card.dart';
 import '../state/providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/card_edit_sheet.dart';
 import 'card_detail_screen.dart';
+import 'manual_check_screen.dart';
 
 /// History view: stats, search, spent/expired filters and the archived
 /// card list (swipe to delete permanently).
@@ -46,6 +48,12 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
           year.contains(q);
     }).toList();
 
+    // Spent cards without an initial amount (already spent at their first
+    // query): one more answer may declare Lidl's card value for them.
+    final unknownInitial = cards
+        .where((c) => !c.isExpired(today) && c.initialBalance == null)
+        .toList();
+
     return Scaffold(
       appBar: AppBar(title: Text(l10n.archiveTab)),
       body: cards.isEmpty
@@ -67,8 +75,11 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                   child: TextField(
                     onChanged: (v) => setState(() => _query = v),
                     decoration: InputDecoration(
-                      prefixIcon: const Icon(Icons.search,
-                          color: AppColors.blue, size: 22),
+                      prefixIcon: const Icon(
+                        Icons.search,
+                        color: AppColors.blue,
+                        size: 22,
+                      ),
                       hintText: l10n.archiveSearchHint,
                     ),
                   ),
@@ -138,6 +149,13 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
+                if (unknownInitial.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: _InitialAmountNotice(cards: unknownInitial),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 if (filtered.isEmpty)
                   Padding(
                     padding: const EdgeInsets.all(32),
@@ -189,22 +207,21 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
   Future<void> _restore(GiftCard card) async {
     final l10n = AppLocalizations.of(context);
     if (card.initialBalance == null) {
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => CardDetailScreen(cardId: card.id!),
-        ),
-      );
+      // Nothing to restore to — the balance (and initial amount) is entered
+      // in the edit sheet instead of restoring 0.00, which would archive
+      // the card again right away.
+      await showCardEditSheet(context, ref, card);
       return;
     }
-    await ref.read(cardListProvider.notifier).updateCard(
-          card.copyWith(
-            balance: card.initialBalance,
-            isManuallyEdited: true,
-          ),
+    await ref
+        .read(cardListProvider.notifier)
+        .updateCard(
+          card.copyWith(balance: card.initialBalance, isManuallyEdited: true),
         );
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(l10n.cardRestoredMsg)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(l10n.cardRestoredMsg)));
   }
 
   Future<void> _clearSpentHistory() async {
@@ -235,8 +252,9 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
         .read(cardListProvider.notifier)
         .deleteSpentHistory(DateTime.now());
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(l10n.clearedHistoryMsg(removed))));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(l10n.clearedHistoryMsg(removed))));
   }
 }
 
@@ -360,6 +378,92 @@ class _ArchiveSegment extends StatelessWidget {
   }
 }
 
+/// Spent cards without an initial amount: offers one more online query,
+/// whose answer may declare Lidl's card value for them. Follows the shared
+/// refresh queue (progress, captcha escape hatch).
+class _InitialAmountNotice extends ConsumerWidget {
+  const _InitialAmountNotice({required this.cards});
+
+  final List<GiftCard> cards;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final refresh = ref.watch(refreshProvider);
+    final stalledCardId = refresh.currentCardId;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.chipBlue,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.info_outline, color: AppColors.blue),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  l10n.initialAmountLookup(cards.length),
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (refresh.phase == RefreshPhase.running)
+            Row(
+              children: [
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  l10n.refreshQueueStatus(refresh.completed, refresh.total),
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: AppColors.blue,
+                  ),
+                ),
+              ],
+            )
+          else if (refresh.phase == RefreshPhase.captchaStall)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.captchaBannerAction,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: const Color(0xFFB0000C),
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: stalledCardId == null
+                      ? null
+                      : () => openManualCheck(context, ref, stalledCardId),
+                  child: Text(l10n.openBalancePage),
+                ),
+              ],
+            )
+          else
+            FilledButton.icon(
+              onPressed: () =>
+                  ref.read(refreshProvider.notifier).refreshCards(cards),
+              icon: const Icon(Icons.sync, size: 18),
+              label: Text(l10n.lookupOnline),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Muted card row for the archive: spent cards get a muted pill, expired
 /// ones the red treatment. Swipe left to delete permanently.
 class _ArchivedCardTile extends ConsumerWidget {
@@ -385,13 +489,25 @@ class _ArchivedCardTile extends ConsumerWidget {
         : card.cardNumber.substring(card.cardNumber.length - 4);
     final dateText = expired
         ? (card.expiryDate == null
-            ? l10n.expired
-            : l10n.expiredOn(DateFormat('dd.MM.yyyy')
-                .format(DateTime.parse(card.expiryDate!))))
+              ? l10n.expired
+              : l10n.expiredOn(
+                  DateFormat(
+                    'dd.MM.yyyy',
+                  ).format(DateTime.parse(card.expiryDate!)),
+                ))
         : card.lastRefreshed == null
-            ? l10n.neverSynced
-            : l10n.spentOn(DateFormat('dd.MM.yyyy').format(
-                DateTime.fromMillisecondsSinceEpoch(card.lastRefreshed!)));
+        ? l10n.neverSynced
+        : l10n.spentOn(
+            DateFormat(
+              'dd.MM.yyyy',
+            ).format(DateTime.fromMillisecondsSinceEpoch(card.lastRefreshed!)),
+          );
+    // Remaining balance — next to the fixed initial amount once it is known
+    // ("0.00 / 100.00 CHF"), on its own while it is unknown.
+    final amountText = card.initialBalance == null
+        ? '${card.balance.toStringAsFixed(2)} ${card.currency}'
+        : '${card.balance.toStringAsFixed(2)} / '
+              '${card.initialBalance!.toStringAsFixed(2)} ${card.currency}';
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -465,18 +581,17 @@ class _ArchivedCardTile extends ConsumerWidget {
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
-                          color: expired
-                              ? Colors.white
-                              : AppColors.chipBlue,
+                          color: expired ? Colors.white : AppColors.chipBlue,
                           borderRadius: AppRadius.pill,
                         ),
                         child: Text(
                           '•••• $last4',
                           style: theme.textTheme.labelSmall?.copyWith(
-                            color:
-                                expired ? AppColors.red : AppColors.blue,
+                            color: expired ? AppColors.red : AppColors.blue,
                           ),
                         ),
                       ),
@@ -487,15 +602,13 @@ class _ArchivedCardTile extends ConsumerWidget {
                   const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 8),
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
-                      color: expired
-                          ? Colors.white
-                          : AppColors.chipBlue,
+                      color: expired ? Colors.white : AppColors.chipBlue,
                       borderRadius: AppRadius.pill,
-                      border: expired
-                          ? Border.all(color: AppColors.red)
-                          : null,
+                      border: expired ? Border.all(color: AppColors.red) : null,
                     ),
                     child: Row(
                       children: [
@@ -504,17 +617,17 @@ class _ArchivedCardTile extends ConsumerWidget {
                               ? Icons.error_outline
                               : Icons.check_circle_outline,
                           size: 15,
-                          color:
-                              expired ? AppColors.red : AppColors.blue,
+                          color: expired ? AppColors.red : AppColors.blue,
                         ),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             expired
                                 ? (card.balance > 0
-                                    ? l10n.unspentAmount(
-                                        '${card.balance.toStringAsFixed(2)} ${card.currency}')
-                                    : l10n.expired)
+                                      ? l10n.unspentAmount(
+                                          '${card.balance.toStringAsFixed(2)} ${card.currency}',
+                                        )
+                                      : l10n.expired)
                                 : l10n.fullyRedeemed,
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: expired ? AppColors.red : AppColors.blue,
@@ -522,9 +635,7 @@ class _ArchivedCardTile extends ConsumerWidget {
                           ),
                         ),
                         Text(
-                          expired
-                              ? ''
-                              : '${card.balance.toStringAsFixed(2)} / ${card.initialBalance?.toStringAsFixed(2) ?? '—'} ${card.currency}',
+                          expired ? '' : amountText,
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: expired ? AppColors.red : AppColors.blue,
                           ),

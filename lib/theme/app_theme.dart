@@ -108,85 +108,116 @@ ThemeData buildAppTheme() {
   TextTheme buildTextTheme(Color onSurface, Color onSurfaceVariant) {
     return TextTheme(
       displayLarge: TextStyle(
-          fontFamily: grotesk,
-          fontWeight: FontWeight.w700,
-          fontSize: 44,
-          height: 1.05,
-          letterSpacing: -1.5,
-          color: onSurface),
+        fontFamily: grotesk,
+        fontWeight: FontWeight.w700,
+        fontSize: 44,
+        height: 1.05,
+        letterSpacing: -1.5,
+        color: onSurface,
+      ),
       displayMedium: TextStyle(
-          fontFamily: grotesk,
-          fontWeight: FontWeight.w700,
-          fontSize: 34,
-          height: 1.1,
-          letterSpacing: -1,
-          color: onSurface),
+        fontFamily: grotesk,
+        fontWeight: FontWeight.w700,
+        fontSize: 34,
+        height: 1.1,
+        letterSpacing: -1,
+        color: onSurface,
+      ),
       displaySmall: TextStyle(
-          fontFamily: grotesk,
-          fontWeight: FontWeight.w700,
-          fontSize: 28,
-          height: 1.15,
-          letterSpacing: -0.8,
-          color: onSurface),
+        fontFamily: grotesk,
+        fontWeight: FontWeight.w700,
+        fontSize: 28,
+        height: 1.15,
+        letterSpacing: -0.8,
+        color: onSurface,
+      ),
       headlineLarge: TextStyle(
-          fontFamily: grotesk,
-          fontWeight: FontWeight.w700,
-          fontSize: 26,
-          height: 1.2,
-          letterSpacing: -0.5,
-          color: onSurface),
+        fontFamily: grotesk,
+        fontWeight: FontWeight.w700,
+        fontSize: 26,
+        height: 1.2,
+        letterSpacing: -0.5,
+        color: onSurface,
+      ),
       headlineMedium: TextStyle(
-          fontFamily: grotesk,
-          fontWeight: FontWeight.w600,
-          fontSize: 22,
-          height: 1.25,
-          letterSpacing: -0.3,
-          color: onSurface),
+        fontFamily: grotesk,
+        fontWeight: FontWeight.w600,
+        fontSize: 22,
+        height: 1.25,
+        letterSpacing: -0.3,
+        color: onSurface,
+      ),
       headlineSmall: TextStyle(
-          fontFamily: grotesk,
-          fontWeight: FontWeight.w600,
-          fontSize: 18,
-          height: 1.3,
-          color: onSurface),
+        fontFamily: grotesk,
+        fontWeight: FontWeight.w600,
+        fontSize: 18,
+        height: 1.3,
+        color: onSurface,
+      ),
       titleLarge: TextStyle(
-          fontFamily: grotesk,
-          fontWeight: FontWeight.w600,
-          fontSize: 16,
-          height: 1.3,
-          color: onSurface),
+        fontFamily: grotesk,
+        fontWeight: FontWeight.w600,
+        fontSize: 16,
+        height: 1.3,
+        color: onSurface,
+      ),
       titleMedium: TextStyle(
-          fontFamily: grotesk,
-          fontWeight: FontWeight.w600,
-          fontSize: 14.5,
-          height: 1.3,
-          color: onSurface),
+        fontFamily: grotesk,
+        fontWeight: FontWeight.w600,
+        fontSize: 14.5,
+        height: 1.3,
+        color: onSurface,
+      ),
       titleSmall: TextStyle(
-          fontFamily: grotesk,
-          fontWeight: FontWeight.w500,
-          fontSize: 13,
-          height: 1.3,
-          color: onSurface),
+        fontFamily: grotesk,
+        fontWeight: FontWeight.w500,
+        fontSize: 13,
+        height: 1.3,
+        color: onSurface,
+      ),
       bodyLarge: TextStyle(
-          fontFamily: dmSans, fontWeight: FontWeight.w400, fontSize: 16, height: 1.45, color: onSurface),
+        fontFamily: dmSans,
+        fontWeight: FontWeight.w400,
+        fontSize: 16,
+        height: 1.45,
+        color: onSurface,
+      ),
       bodyMedium: TextStyle(
-          fontFamily: dmSans, fontWeight: FontWeight.w400, fontSize: 14, height: 1.4, color: onSurface),
+        fontFamily: dmSans,
+        fontWeight: FontWeight.w400,
+        fontSize: 14,
+        height: 1.4,
+        color: onSurface,
+      ),
       bodySmall: TextStyle(
-          fontFamily: dmSans,
-          fontWeight: FontWeight.w400,
-          fontSize: 12,
-          height: 1.35,
-          color: onSurfaceVariant),
+        fontFamily: dmSans,
+        fontWeight: FontWeight.w400,
+        fontSize: 12,
+        height: 1.35,
+        color: onSurfaceVariant,
+      ),
       labelLarge: TextStyle(
-          fontFamily: grotesk, fontWeight: FontWeight.w600, fontSize: 14, height: 1.2, color: onSurface),
+        fontFamily: grotesk,
+        fontWeight: FontWeight.w600,
+        fontSize: 14,
+        height: 1.2,
+        color: onSurface,
+      ),
       labelMedium: TextStyle(
-          fontFamily: grotesk, fontWeight: FontWeight.w600, fontSize: 12, height: 1.2, color: onSurface),
+        fontFamily: grotesk,
+        fontWeight: FontWeight.w600,
+        fontSize: 12,
+        height: 1.2,
+        color: onSurface,
+      ),
       labelSmall: TextStyle(
-          fontFamily: grotesk,
-          fontWeight: FontWeight.w700,
-          fontSize: 11,
-          height: 1.2,
-          letterSpacing: 0.4,
-          color: onSurface),
+        fontFamily: grotesk,
+        fontWeight: FontWeight.w700,
+        fontSize: 11,
+        height: 1.2,
+        letterSpacing: 0.4,
+        color: onSurface,
+      ),
     );
   }
 
@@ -227,7 +258,10 @@ ThemeData buildAppTheme() {
         padding: const EdgeInsets.symmetric(horizontal: 24),
         shape: const StadiumBorder(),
         textStyle: const TextStyle(
-            fontFamily: grotesk, fontWeight: FontWeight.w600, fontSize: 15.5),
+          fontFamily: grotesk,
+          fontWeight: FontWeight.w600,
+          fontSize: 15.5,
+        ),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -238,14 +272,20 @@ ThemeData buildAppTheme() {
         side: const BorderSide(color: AppColors.blue, width: 1.6),
         shape: const StadiumBorder(),
         textStyle: const TextStyle(
-            fontFamily: grotesk, fontWeight: FontWeight.w600, fontSize: 15.5),
+          fontFamily: grotesk,
+          fontWeight: FontWeight.w600,
+          fontSize: 15.5,
+        ),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: AppColors.blue,
         textStyle: const TextStyle(
-            fontFamily: grotesk, fontWeight: FontWeight.w600, fontSize: 14),
+          fontFamily: grotesk,
+          fontWeight: FontWeight.w600,
+          fontSize: 14,
+        ),
       ),
     ),
     chipTheme: ChipThemeData(
@@ -254,9 +294,17 @@ ThemeData buildAppTheme() {
       side: const BorderSide(color: AppColors.outline),
       shape: const StadiumBorder(),
       labelStyle: const TextStyle(
-          fontFamily: grotesk, fontWeight: FontWeight.w600, fontSize: 13, color: AppColors.slate),
+        fontFamily: grotesk,
+        fontWeight: FontWeight.w600,
+        fontSize: 13,
+        color: AppColors.slate,
+      ),
       secondaryLabelStyle: const TextStyle(
-          fontFamily: grotesk, fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.slate),
+        fontFamily: grotesk,
+        fontWeight: FontWeight.w700,
+        fontSize: 13,
+        color: AppColors.slate,
+      ),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     ),
     inputDecorationTheme: InputDecorationTheme(
@@ -283,7 +331,11 @@ ThemeData buildAppTheme() {
         borderRadius: BorderRadius.circular(28),
         borderSide: const BorderSide(color: Color(0xFFBA1A1A), width: 2),
       ),
-      hintStyle: const TextStyle(fontFamily: dmSans, fontSize: 14, color: AppColors.slateMuted),
+      hintStyle: const TextStyle(
+        fontFamily: dmSans,
+        fontSize: 14,
+        color: AppColors.slateMuted,
+      ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       height: 72,
@@ -291,20 +343,24 @@ ThemeData buildAppTheme() {
       surfaceTintColor: Colors.transparent,
       indicatorColor: AppColors.yellow,
       elevation: 0,
-      iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-            size: 24,
-            color: states.contains(WidgetState.selected)
-                ? AppColors.slate
-                : AppColors.slateMuted,
-          )),
-      labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-            fontFamily: grotesk,
-            fontWeight: FontWeight.w700,
-            fontSize: 11.5,
-            color: states.contains(WidgetState.selected)
-                ? AppColors.slate
-                : AppColors.slateMuted,
-          )),
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(
+          size: 24,
+          color: states.contains(WidgetState.selected)
+              ? AppColors.slate
+              : AppColors.slateMuted,
+        ),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => TextStyle(
+          fontFamily: grotesk,
+          fontWeight: FontWeight.w700,
+          fontSize: 11.5,
+          color: states.contains(WidgetState.selected)
+              ? AppColors.slate
+              : AppColors.slateMuted,
+        ),
+      ),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: Colors.white,
@@ -317,19 +373,37 @@ ThemeData buildAppTheme() {
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
       titleTextStyle: const TextStyle(
-          fontFamily: grotesk, fontWeight: FontWeight.w600, fontSize: 18, color: AppColors.slate),
+        fontFamily: grotesk,
+        fontWeight: FontWeight.w600,
+        fontSize: 18,
+        color: AppColors.slate,
+      ),
       contentTextStyle: const TextStyle(
-          fontFamily: dmSans, fontSize: 14, height: 1.4, color: AppColors.slate),
+        fontFamily: dmSans,
+        fontSize: 14,
+        height: 1.4,
+        color: AppColors.slate,
+      ),
     ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: AppColors.slate,
-      contentTextStyle: const TextStyle(fontFamily: dmSans, fontSize: 14, color: Colors.white),
+      contentTextStyle: const TextStyle(
+        fontFamily: dmSans,
+        fontSize: 14,
+        color: Colors.white,
+      ),
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
-    dividerTheme: const DividerThemeData(color: AppColors.outline, thickness: 1, space: 1),
+    dividerTheme: const DividerThemeData(
+      color: AppColors.outline,
+      thickness: 1,
+      space: 1,
+    ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(
       color: AppColors.yellow,
       linearTrackColor: AppColors.chipBlueDeep,
@@ -337,13 +411,19 @@ ThemeData buildAppTheme() {
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: AppColors.yellow,
       foregroundColor: AppColors.slate,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? AppColors.blue : Colors.white),
+        (s) => s.contains(WidgetState.selected) ? AppColors.blue : Colors.white,
+      ),
       trackColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? AppColors.chipBlueDeep : AppColors.outline),
+        (s) => s.contains(WidgetState.selected)
+            ? AppColors.chipBlueDeep
+            : AppColors.outline,
+      ),
     ),
   );
 }

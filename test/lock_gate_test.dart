@@ -38,9 +38,10 @@ void main() {
   Future<void> seedEncryptedWallet(WidgetTester tester) async {
     await tester.runAsync(() async {
       await enableEncryption(db, crypto, '1357');
-      await CardDao(db, crypto: crypto).insert(
-        GiftCard.draft(cardNumber: '24001234567890123456', pin: '4321'),
-      );
+      await CardDao(
+        db,
+        crypto: crypto,
+      ).insert(GiftCard.draft(cardNumber: '24001234567890123456', pin: '4321'));
     });
   }
 
@@ -70,8 +71,9 @@ void main() {
     expect(find.text('Protect your wallet'), findsOneWidget);
   });
 
-  testWidgets('existing config shows the unlock screen, not setup',
-      (tester) async {
+  testWidgets('existing config shows the unlock screen, not setup', (
+    tester,
+  ) async {
     await seedEncryptedWallet(tester);
 
     await pumpGate(tester, configured: true);
@@ -146,8 +148,9 @@ void main() {
     await pumpGate(tester, configured: true);
     final container = containerOf(tester);
 
-    container.read(pendingCardImportProvider.notifier).state =
-        const PendingCardImport(
+    container
+        .read(pendingCardImportProvider.notifier)
+        .state = const PendingCardImport(
       cardNumber: '211224627680296028',
       pin: '7195',
       detectedValue: 100.0,
@@ -176,9 +179,10 @@ void main() {
     // A card with the SAME number as the pending import is already stored.
     // unlock() re-reads the card list, so the sheet's on-open check sees it.
     await tester.runAsync(() async {
-      await CardDao(db, crypto: crypto).insert(
-        GiftCard.draft(cardNumber: '211224627680296028', pin: '7195'),
-      );
+      await CardDao(
+        db,
+        crypto: crypto,
+      ).insert(GiftCard.draft(cardNumber: '211224627680296028', pin: '7195'));
     });
     await pumpGate(tester, configured: true);
     final container = containerOf(tester);
@@ -192,14 +196,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('2112 2462 7680 2960 28'), findsOneWidget);
-    expect(
-      find.textContaining('already in your wallet'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('already in your wallet'), findsOneWidget);
   });
 
-  testWidgets('correct PIN unlocks the wallet, backgrounding locks again',
-      (tester) async {
+  testWidgets('correct PIN unlocks the wallet, backgrounding locks again', (
+    tester,
+  ) async {
     await seedEncryptedWallet(tester);
 
     await pumpGate(tester, configured: true);

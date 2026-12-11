@@ -20,8 +20,7 @@ import 'balance_service.dart';
 /// the caller; the PoW the token certifies is exactly what the page submits
 /// for every visitor.
 class GiftyApiClient {
-  GiftyApiClient({http.Client? client})
-      : _client = client ?? _defaultClient();
+  GiftyApiClient({http.Client? client}) : _client = client ?? _defaultClient();
 
   final http.Client _client;
 

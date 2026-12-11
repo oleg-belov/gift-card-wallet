@@ -52,6 +52,18 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
   sqflite_common_ffi: ^2.4.7
+  flutter_launcher_icons: ^0.14.4
+
+# Launcher icons, regenerated with `dart run flutter_launcher_icons` after a
+# change to the artwork: design/icon/*.svg, rasterized to the transparent
+# assets/icon/*.png (see the note in the SVG).
+flutter_launcher_icons:
+  android: true
+  image_path: "assets/icon/app_icon.png"
+  adaptive_icon_background: "#0050AA"
+  adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
+  adaptive_icon_foreground_inset: 0
+  min_sdk_android: 24
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

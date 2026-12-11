@@ -29,17 +29,19 @@ void main() {
     expect(crypto.isUnlocked, isTrue);
   });
 
-  test('unlock with a wrong PIN throws WrongPinException and stays locked',
-      () async {
-    final config = await crypto.setup('1234', iterations: 1000);
-    crypto.lock();
+  test(
+    'unlock with a wrong PIN throws WrongPinException and stays locked',
+    () async {
+      final config = await crypto.setup('1234', iterations: 1000);
+      crypto.lock();
 
-    expect(
-      () => crypto.unlock('9999', config),
-      throwsA(isA<WrongPinException>()),
-    );
-    expect(crypto.isUnlocked, isFalse);
-  });
+      expect(
+        () => crypto.unlock('9999', config),
+        throwsA(isA<WrongPinException>()),
+      );
+      expect(crypto.isUnlocked, isFalse);
+    },
+  );
 
   test('field encryption round-trips', () async {
     await crypto.setup('1234', iterations: 1000);
@@ -70,18 +72,14 @@ void main() {
 
     expect(
       () => crypto.decryptField(flipped),
-      throwsA(anyOf(
-        isA<SecretBoxAuthenticationError>(),
-        isA<FormatException>(),
-      )),
+      throwsA(
+        anyOf(isA<SecretBoxAuthenticationError>(), isA<FormatException>()),
+      ),
     );
   });
 
   test('encrypt/decrypt without an unlocked session throws', () async {
-    expect(
-      () => crypto.encryptField('x'),
-      throwsA(isA<StateError>()),
-    );
+    expect(() => crypto.encryptField('x'), throwsA(isA<StateError>()));
     expect(
       () => crypto.decryptField('${kCiphertextPrefix}abc'),
       throwsA(isA<StateError>()),
@@ -116,18 +114,20 @@ void main() {
     expect(withoutIterations!.iterations, kDefaultKdfIterations);
   });
 
-  test('a key derived for one PIN cannot decrypt the other PINs data',
-      () async {
-    final configA = await crypto.setup('1111', iterations: 1000);
-    final cipher = await crypto.encryptField('belongs-to-1111');
+  test(
+    'a key derived for one PIN cannot decrypt the other PINs data',
+    () async {
+      final configA = await crypto.setup('1111', iterations: 1000);
+      final cipher = await crypto.encryptField('belongs-to-1111');
 
-    crypto.lock();
-    // PIN 2222 has a different salt: unlocking A's config with it must fail.
-    expect(
-      () => crypto.unlock('2222', configA),
-      throwsA(isA<WrongPinException>()),
-    );
-    expect(crypto.isUnlocked, isFalse);
-    expect(CardCrypto.isEncrypted(cipher), isTrue);
-  });
+      crypto.lock();
+      // PIN 2222 has a different salt: unlocking A's config with it must fail.
+      expect(
+        () => crypto.unlock('2222', configA),
+        throwsA(isA<WrongPinException>()),
+      );
+      expect(crypto.isUnlocked, isFalse);
+      expect(CardCrypto.isEncrypted(cipher), isTrue);
+    },
+  );
 }

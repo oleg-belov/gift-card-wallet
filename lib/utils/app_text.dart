@@ -2,6 +2,17 @@ import '../l10n/generated/app_localizations.dart';
 import '../models/gift_card.dart';
 import '../services/balance_service.dart';
 
+/// Groups a card number or barcode payload in blocks of four digits, as
+/// printed on the voucher: "2112 2462 7680 2960 28".
+String groupDigits(String number) {
+  final buffer = StringBuffer();
+  for (var i = 0; i < number.length; i++) {
+    buffer.write(number[i]);
+    if ((i + 1) % 4 == 0 && i + 1 != number.length) buffer.write(' ');
+  }
+  return buffer.toString();
+}
+
 /// Maps a machine-readable refresh error key to a localized message.
 String localizedRefreshError(
   AppLocalizations l10n,

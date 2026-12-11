@@ -154,7 +154,11 @@ class CardCrypto {
     return key;
   }
 
-  Future<SecretKey> _deriveKey(String pin, List<int> salt, int iterations) async {
+  Future<SecretKey> _deriveKey(
+    String pin,
+    List<int> salt,
+    int iterations,
+  ) async {
     // PBKDF2 with 200k iterations blocks for several seconds — long enough
     // to trip the Android ANR dialog when run on the UI isolate. Derive in a
     // background isolate and hand the raw key bytes back.
@@ -164,7 +168,10 @@ class CardCrypto {
         iterations: iterations,
         bits: 256,
       );
-      final key = await pbkdf2.deriveKeyFromPassword(password: pin, nonce: salt);
+      final key = await pbkdf2.deriveKeyFromPassword(
+        password: pin,
+        nonce: salt,
+      );
       return key.extractBytes();
     });
     return SecretKey(keyBytes);

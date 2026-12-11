@@ -63,23 +63,23 @@ void main() {
   }
 
   group('database v4', () {
-    test('fresh install creates v4 schema with new columns and transactions',
-        () async {
-      final db = await openCardDatabase(path: dbPath());
-      addTearDown(db.close);
+    test(
+      'fresh install creates v4 schema with new columns and transactions',
+      () async {
+        final db = await openCardDatabase(path: dbPath());
+        addTearDown(db.close);
 
-      final columns = (await db.rawQuery('PRAGMA table_info(cards)'))
-          .map((row) => row['name'] as String)
-          .toSet();
-      expect(columns, containsAll(['initialBalance', 'isFavorite']));
+        final columns = (await db.rawQuery(
+          'PRAGMA table_info(cards)',
+        )).map((row) => row['name'] as String).toSet();
+        expect(columns, containsAll(['initialBalance', 'isFavorite']));
 
-      final tables = (await db.rawQuery(
-        "SELECT name FROM sqlite_master WHERE type = 'table'",
-      ))
-          .map((row) => row['name'] as String)
-          .toSet();
-      expect(tables, contains('transactions'));
-    });
+        final tables = (await db.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type = 'table'",
+        )).map((row) => row['name'] as String).toSet();
+        expect(tables, contains('transactions'));
+      },
+    );
 
     test('v3 database upgrades in place and keeps card rows', () async {
       await createV3DatabaseWithCard();
@@ -93,9 +93,9 @@ void main() {
       expect(rows.first['cardNumber'], '9840281900485721');
       expect(rows.first['isFavorite'], 0);
 
-      final columns = (await db.rawQuery('PRAGMA table_info(cards)'))
-          .map((row) => row['name'] as String)
-          .toSet();
+      final columns = (await db.rawQuery(
+        'PRAGMA table_info(cards)',
+      )).map((row) => row['name'] as String).toSet();
       expect(columns, containsAll(['initialBalance', 'isFavorite']));
 
       final dao = CardDao(db);
@@ -135,27 +135,29 @@ void main() {
       expect(cleared.copyWith(isFavorite: true).isFavorite, isTrue);
     });
 
-    test('usageRatio is null without an initial amount and clamped otherwise',
-        () {
-      final noInitial = GiftCard(
-        id: 1,
-        cardNumber: '9840281900485721',
-        pin: '4920',
-        balance: 10,
-      );
-      expect(noInitial.usageRatio, isNull);
+    test(
+      'usageRatio is null without an initial amount and clamped otherwise',
+      () {
+        final noInitial = GiftCard(
+          id: 1,
+          cardNumber: '9840281900485721',
+          pin: '4920',
+          balance: 10,
+        );
+        expect(noInitial.usageRatio, isNull);
 
-      final card = GiftCard(
-        id: 1,
-        cardNumber: '9840281900485721',
-        pin: '4920',
-        balance: 25,
-        initialBalance: 50,
-      );
-      expect(card.usageRatio, 0.5);
-      expect(card.copyWith(balance: 100).usageRatio, 1.0);
-      expect(card.copyWith(balance: 0).usageRatio, 0.0);
-    });
+        final card = GiftCard(
+          id: 1,
+          cardNumber: '9840281900485721',
+          pin: '4920',
+          balance: 25,
+          initialBalance: 50,
+        );
+        expect(card.usageRatio, 0.5);
+        expect(card.copyWith(balance: 100).usageRatio, 1.0);
+        expect(card.copyWith(balance: 0).usageRatio, 0.0);
+      },
+    );
   });
 
   group('TransactionDao', () {
@@ -168,10 +170,9 @@ void main() {
       db = await openCardDatabase(path: dbPath());
       cardDao = CardDao(db);
       transactionDao = TransactionDao(db);
-      cardId = await cardDao.insert(GiftCard.draft(
-        cardNumber: '9840281900485721',
-        pin: '4920',
-      ));
+      cardId = await cardDao.insert(
+        GiftCard.draft(cardNumber: '9840281900485721', pin: '4920'),
+      );
     });
 
     tearDown(() async {
@@ -190,7 +191,9 @@ void main() {
     }
 
     test('insert and listForCard round-trip newest first', () async {
-      await transactionDao.insert(tx(CardTransactionType.activation, amount: 50));
+      await transactionDao.insert(
+        tx(CardTransactionType.activation, amount: 50),
+      );
       await transactionDao.insert(tx(CardTransactionType.spend, amount: -5));
 
       final rows = await transactionDao.listForCard(cardId);
@@ -203,24 +206,54 @@ void main() {
     });
 
     test('listForCard only returns rows of the given card', () async {
-      final otherCard = await cardDao.insert(GiftCard.draft(
-        cardNumber: '1111222233334444',
-        pin: '1111',
-      ));
-      await transactionDao.insert(tx(CardTransactionType.activation, amount: 50));
-      await transactionDao.insert(CardTransaction(
-        cardId: otherCard,
-        type: CardTransactionType.activation,
-        amount: 10,
-        createdAt: 1,
-      ));
+      final otherCard = await cardDao.insert(
+        GiftCard.draft(cardNumber: '1111222233334444', pin: '1111'),
+      );
+      await transactionDao.insert(
+        tx(CardTransactionType.activation, amount: 50),
+      );
+      await transactionDao.insert(
+        CardTransaction(
+          cardId: otherCard,
+          type: CardTransactionType.activation,
+          amount: 10,
+          createdAt: 1,
+        ),
+      );
 
       expect(await transactionDao.listForCard(cardId), hasLength(1));
       expect(await transactionDao.listForCard(otherCard), hasLength(1));
     });
 
+    test(
+      'listAll returns every card\'s rows, decrypted, newest first',
+      () async {
+        final otherCard = await cardDao.insert(
+          GiftCard.draft(cardNumber: '1111222233334444', pin: '1111'),
+        );
+        // tx() dates its rows 2026-11-13; this one is newer.
+        await transactionDao.insert(
+          tx(CardTransactionType.activation, amount: 50),
+        );
+        await transactionDao.insert(
+          CardTransaction(
+            cardId: otherCard,
+            type: CardTransactionType.spend,
+            amount: -5,
+            createdAt: DateTime(2026, 12, 1).millisecondsSinceEpoch,
+          ),
+        );
+
+        final rows = await transactionDao.listAll();
+        expect(rows.map((r) => r.cardId), [otherCard, cardId]);
+        expect(rows.first.amount, -5);
+      },
+    );
+
     test('deleteForCard and deleteAll remove history rows', () async {
-      await transactionDao.insert(tx(CardTransactionType.activation, amount: 50));
+      await transactionDao.insert(
+        tx(CardTransactionType.activation, amount: 50),
+      );
       await transactionDao.deleteForCard(cardId);
       expect(await transactionDao.listForCard(cardId), isEmpty);
 
@@ -261,13 +294,15 @@ void main() {
       addTearDown(crypto.lock);
 
       final dao = CardDao(db, crypto: crypto);
-      final id = await dao.insert(GiftCard(
-        id: null,
-        cardNumber: '9840281900485721',
-        pin: '4920',
-        balance: 45,
-        initialBalance: 50,
-      ));
+      final id = await dao.insert(
+        GiftCard(
+          id: null,
+          cardNumber: '9840281900485721',
+          pin: '4920',
+          balance: 45,
+          initialBalance: 50,
+        ),
+      );
 
       final raw = await db.query('cards', where: 'id = ?', whereArgs: [id]);
       expect(raw.first['initialBalance'] as String, startsWith('enc1:'));

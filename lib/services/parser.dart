@@ -48,10 +48,15 @@ class BalanceParser {
     if (t.contains('abgelaufen') || t.contains('expired')) {
       return GiftCardStatus.abgelaufen;
     }
-    if (t.contains('eingelöst') || t.contains('eingeloest') || t.contains('redeemed')) {
+    if (t.contains('eingelöst') ||
+        t.contains('eingeloest') ||
+        t.contains('redeemed')) {
       return GiftCardStatus.eingeloest;
     }
-    if (t.contains('aktiv') || t.contains('active') || t.contains('gültig') || t.contains('gueltig')) {
+    if (t.contains('aktiv') ||
+        t.contains('active') ||
+        t.contains('gültig') ||
+        t.contains('gueltig')) {
       return GiftCardStatus.aktiv;
     }
     return GiftCardStatus.unbekannt;
@@ -86,9 +91,10 @@ class BalanceParser {
   static BalanceResult extractFromPageText(String pageText) {
     final result = BalanceResult(raw: pageText);
 
-    final balanceMatch = RegExp(
-      r"(\d[\d\.'’]*[,.]?\d{0,2})\s*(?:CHF|Fr\.?)",
-    ).firstMatch(pageText) ??
+    final balanceMatch =
+        RegExp(
+          r"(\d[\d\.'’]*[,.]?\d{0,2})\s*(?:CHF|Fr\.?)",
+        ).firstMatch(pageText) ??
         // Also accept the leading-currency word order: "CHF 200.00".
         RegExp(
           r"(?:CHF|Fr\.?)\s*(\d[\d\.'’]*[,.]?\d{0,2})",
@@ -99,7 +105,8 @@ class BalanceParser {
 
     for (final status in GiftCardStatus.values) {
       final label = giftCardStatusLabel(status);
-      if (label != 'Unbekannt' && pageText.toLowerCase().contains(label.toLowerCase())) {
+      if (label != 'Unbekannt' &&
+          pageText.toLowerCase().contains(label.toLowerCase())) {
         // Prefer the most specific status word actually present; a card whose
         // page mentions "Abgelaufen" anywhere is treated as expired.
         result.status = status;
@@ -107,8 +114,9 @@ class BalanceParser {
       }
     }
 
-    final dateMatch = RegExp(r'\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2}')
-        .firstMatch(pageText);
+    final dateMatch = RegExp(
+      r'\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2}',
+    ).firstMatch(pageText);
     if (dateMatch != null) {
       result.expiryDate = parseExpiry(dateMatch.group(0)!);
     }
@@ -133,13 +141,14 @@ class RefreshErrors {
   static const apiError = 'apiError';
 }
 
-/// The three values extracted from a balance-check result.
+/// The values extracted from one balance-check result.
 class BalanceResult {
   BalanceResult({
     required this.raw,
     this.balance,
     this.status = GiftCardStatus.unbekannt,
     this.expiryDate,
+    this.faceValue,
   });
 
   final String raw;
@@ -147,5 +156,31 @@ class BalanceResult {
   GiftCardStatus status = GiftCardStatus.unbekannt;
   String? expiryDate;
 
+  /// The card's original amount as Lidl's answer declares it for the card's
+  /// lot (see [GiftyApiParser]); null when the answer does not carry it —
+  /// the page-text fallback never does.
+  double? faceValue;
+
   bool get isSuccess => balance != null && status != GiftCardStatus.unbekannt;
+
+  /// The card after this successful answer, stamped at [now] (epoch
+  /// milliseconds). The remaining balance follows every answer; the initial
+  /// amount is written once and then stays fixed. It is the balance of the
+  /// card's first query — a card that was already spent then has no
+  /// meaningful initial balance, so Lidl's card value fills that gap instead
+  /// as soon as an answer carries one.
+  GiftCard applyTo(GiftCard card, {required int now}) {
+    final newBalance = balance!;
+    final firstQuery = card.lastRefreshed == null;
+    return card.copyWith(
+      balance: newBalance,
+      initialBalance:
+          card.initialBalance ??
+          (firstQuery && newBalance > 0 ? newBalance : faceValue),
+      status: status,
+      expiryDate: expiryDate,
+      clearExpiryDate: expiryDate == null,
+      lastRefreshed: now,
+    );
+  }
 }

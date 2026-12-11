@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:screen_brightness/screen_brightness.dart';
 
 import '../l10n/generated/app_localizations.dart';
 import '../models/card_transaction.dart';
@@ -10,8 +9,11 @@ import '../services/parser.dart';
 import '../state/providers.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_text.dart';
+import '../utils/brightness_guard.dart';
 import '../widgets/barcode_view.dart';
+import '../widgets/card_edit_sheet.dart';
 import '../widgets/lidl_badge.dart';
+import '../widgets/share_code_sheet.dart';
 import 'manual_check_screen.dart';
 
 /// Checkout view: blue hero with balance and refresh, expiry warning,
@@ -27,7 +29,7 @@ class CardDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
-  double? _brightnessBefore;
+  final _brightness = BrightnessGuard();
   bool _pinVisible = false;
   bool _useQr = false;
   bool _refreshFailed = false;
@@ -43,39 +45,20 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _raiseBrightness();
-  }
-
-  Future<void> _raiseBrightness() async {
-    try {
-      _brightnessBefore = await ScreenBrightness.instance.application;
-      await ScreenBrightness.instance.setApplicationScreenBrightness(1.0);
-    } catch (_) {
-      // Brightness control unavailable; barcode contrast still helps.
-    }
+    _brightness.raise();
   }
 
   @override
   void dispose() {
-    _restoreBrightness();
+    _brightness.restore();
     super.dispose();
-  }
-
-  Future<void> _restoreBrightness() async {
-    try {
-      if (_brightnessBefore != null) {
-        await ScreenBrightness.instance
-            .setApplicationScreenBrightness(_brightnessBefore!);
-      } else {
-        await ScreenBrightness.instance.resetApplicationScreenBrightness();
-      }
-    } catch (_) {}
   }
 
   Future<void> _refresh(GiftCard card) async {
     final l10n = AppLocalizations.of(context);
-    final outcome =
-        await ref.read(refreshProvider.notifier).refreshSingle(card);
+    final outcome = await ref
+        .read(refreshProvider.notifier)
+        .refreshSingle(card);
     if (!mounted) return;
     // A cancelled query (app locked or superseded mid-run) is not an error —
     // surfacing it would leave a "Cancelled" snackbar hanging over the
@@ -89,26 +72,28 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
       // Keep the failure visible on the page (the 8-second snackbar is easy
       // to miss on a long ladder) with the manual captcha escape hatch.
       if (mounted) setState(() => _refreshFailed = true);
-      messenger.showSnackBar(SnackBar(
-        content: Text(
-          '${l10n.queryFailed}: ${localizedRefreshError(l10n, outcome.errorKey, outcome.errorDetail)}',
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            '${l10n.queryFailed}: ${localizedRefreshError(l10n, outcome.errorKey, outcome.errorDetail)}',
+          ),
+          duration: const Duration(seconds: 8),
         ),
-        duration: const Duration(seconds: 8),
-      ));
+      );
     }
   }
 
   void _openManualCheck(GiftCard card) {
     setState(() => _refreshFailed = false);
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ManualCheckScreen(cardId: card.id!),
-      ),
+      MaterialPageRoute(builder: (_) => ManualCheckScreen(cardId: card.id!)),
     );
   }
 
   Future<void> _archiveCard(GiftCard card) async {
-    await ref.read(cardListProvider.notifier).updateCard(
+    await ref
+        .read(cardListProvider.notifier)
+        .updateCard(
           card.copyWith(
             balance: 0,
             isManuallyEdited: true,
@@ -116,29 +101,31 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
           ),
         );
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(AppLocalizations.of(context).cardArchivedMsg)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(AppLocalizations.of(context).cardArchivedMsg)),
+    );
     Navigator.of(context).pop();
   }
 
   Future<void> _restoreCard(GiftCard card) async {
     final l10n = AppLocalizations.of(context);
-    // Without a usable initial amount (unknown, or 0.00 from a save-anyway
-    // card — restoring with balance 0 would re-archive it instantly) the
-    // user picks the restored balance in the edit sheet.
-    if (card.initialBalance == null || card.initialBalance! <= 0) {
-      _showEditSheet(card);
+    // Without a known initial amount (unknown, or 0.00 from a card that was
+    // already spent at its first query — restoring with balance 0 would
+    // re-archive it instantly) the user picks the restored balance in the
+    // edit sheet.
+    if (card.initialBalance == null) {
+      showCardEditSheet(context, ref, card);
       return;
     }
-    await ref.read(cardListProvider.notifier).updateCard(
-          card.copyWith(
-            balance: card.initialBalance,
-            isManuallyEdited: true,
-          ),
+    await ref
+        .read(cardListProvider.notifier)
+        .updateCard(
+          card.copyWith(balance: card.initialBalance, isManuallyEdited: true),
         );
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(l10n.cardRestoredMsg)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(l10n.cardRestoredMsg)));
     Navigator.of(context).pop();
   }
 
@@ -168,9 +155,7 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
     if (card == null) {
       return Scaffold(
         appBar: AppBar(title: Text(AppLocalizations.of(context).cardTitle)),
-        body: Center(
-          child: Text(AppLocalizations.of(context).cardDeleted),
-        ),
+        body: Center(child: Text(AppLocalizations.of(context).cardDeleted)),
       );
     }
 
@@ -181,9 +166,9 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
     final expired = card.isExpired(today);
     final lastUpdated = card.lastRefreshed == null
         ? null
-        : DateFormat('dd.MM.yyyy HH:mm').format(
-            DateTime.fromMillisecondsSinceEpoch(card.lastRefreshed!),
-          );
+        : DateFormat(
+            'dd.MM.yyyy HH:mm',
+          ).format(DateTime.fromMillisecondsSinceEpoch(card.lastRefreshed!));
     final expiryText = card.expiryDate == null
         ? l10n.expiryUnknown
         : DateFormat('dd.MM.yyyy').format(DateTime.parse(card.expiryDate!));
@@ -210,7 +195,12 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
           IconButton(
             icon: const Icon(Icons.edit_outlined),
             tooltip: l10n.editTooltip,
-            onPressed: () => _showEditSheet(card),
+            onPressed: () => showCardEditSheet(context, ref, card),
+          ),
+          IconButton(
+            icon: const Icon(Icons.ios_share),
+            tooltip: l10n.shareCardTooltip,
+            onPressed: () => showShareCodeSheet(context, [card]),
           ),
         ],
       ),
@@ -222,6 +212,7 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
             _HeroCardFace(
               card: card,
               onRefresh: () => _refresh(card),
+              onAddInitialAmount: () => showCardEditSheet(context, ref, card),
             ),
             if (_refreshFailed) ...[
               const SizedBox(height: 12),
@@ -239,8 +230,11 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.error_outline,
-                              size: 22, color: AppColors.red),
+                          const Icon(
+                            Icons.error_outline,
+                            size: 22,
+                            color: AppColors.red,
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -258,8 +252,11 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                           foregroundColor: Colors.white,
                         ),
                         icon: const Icon(Icons.open_in_browser, size: 18),
-                        label: Text(l10n.openManualCheck,
-                            overflow: TextOverflow.ellipsis, maxLines: 2),
+                        label: Text(
+                          l10n.openManualCheck,
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 2,
+                        ),
                       ),
                     ],
                   ),
@@ -272,7 +269,10 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -284,7 +284,10 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(l10n.cardNumberField, style: theme.textTheme.bodySmall),
+                          Text(
+                            l10n.cardNumberField,
+                            style: theme.textTheme.bodySmall,
+                          ),
                           const SizedBox(height: 4),
                           Row(
                             children: [
@@ -308,14 +311,18 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text(l10n.securityPin, style: theme.textTheme.bodySmall),
+                        Text(
+                          l10n.securityPin,
+                          style: theme.textTheme.bodySmall,
+                        ),
                         const SizedBox(height: 4),
                         Row(
                           children: [
                             Text(
                               _pinVisible ? card.pin : '••••',
-                              style: theme.textTheme.headlineSmall
-                                  ?.copyWith(letterSpacing: 3),
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                letterSpacing: 3,
+                              ),
                             ),
                             IconButton(
                               icon: Icon(
@@ -324,8 +331,9 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                                     : Icons.visibility_off_outlined,
                                 size: 20,
                               ),
-                              tooltip:
-                                  _pinVisible ? l10n.hidePin : l10n.revealPin,
+                              tooltip: _pinVisible
+                                  ? l10n.hidePin
+                                  : l10n.revealPin,
                               onPressed: () =>
                                   setState(() => _pinVisible = !_pinVisible),
                             ),
@@ -342,7 +350,11 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
             // Expiry banner.
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: _ExpiryBanner(card: card, expired: expired, expiryText: expiryText),
+              child: _ExpiryBanner(
+                card: card,
+                expired: expired,
+                expiryText: expiryText,
+              ),
             ),
             const SizedBox(height: 12),
 
@@ -360,7 +372,9 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 7),
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.chipBlue,
                         borderRadius: AppRadius.pill,
@@ -368,14 +382,18 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.brightness_high,
-                              size: 15, color: AppColors.blue),
+                          const Icon(
+                            Icons.brightness_high,
+                            size: 15,
+                            color: AppColors.blue,
+                          ),
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
                               l10n.maxBrightnessNote,
-                              style: theme.textTheme.labelSmall
-                                  ?.copyWith(color: AppColors.blue),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: AppColors.blue,
+                              ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -425,9 +443,10 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                       // Show what the barcode encodes (the GS1 payload when
                       // the voucher carried one) so the caption always
                       // matches the bars above it.
-                      _groupDigits(card.checkoutBarcode),
-                      style: theme.textTheme.titleLarge
-                          ?.copyWith(letterSpacing: 2),
+                      groupDigits(card.checkoutBarcode),
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        letterSpacing: 2,
+                      ),
                     ),
                     const SizedBox(height: 14),
                     SizedBox(
@@ -435,8 +454,10 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
                       child: OutlinedButton.icon(
                         onPressed: _showFullScreenBarcode,
                         icon: const Icon(Icons.fullscreen, size: 20),
-                        label: Text(l10n.tapToExpand,
-                            overflow: TextOverflow.ellipsis),
+                        label: Text(
+                          l10n.tapToExpand,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   ],
@@ -544,15 +565,16 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                _groupDigits(card.checkoutBarcode),
+                groupDigits(card.checkoutBarcode),
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 48),
               OutlinedButton.icon(
                 onPressed: () => Navigator.of(ctx).pop(),
                 icon: const Icon(Icons.close),
-                label: Text(MaterialLocalizations.of(context)
-                    .closeButtonTooltip),
+                label: Text(
+                  MaterialLocalizations.of(context).closeButtonTooltip,
+                ),
               ),
             ],
           ),
@@ -561,118 +583,23 @@ class _CardDetailScreenState extends ConsumerState<CardDetailScreen> {
     );
   }
 
-  void _showEditSheet(GiftCard card) {
-    final l10n = AppLocalizations.of(context);
-    final balanceCtrl =
-        TextEditingController(text: card.balance.toStringAsFixed(2));
-    final expiryCtrl = TextEditingController(text: card.expiryDate ?? '');
-    final nicknameCtrl = TextEditingController(text: card.nickname ?? '');
-    final formKey = GlobalKey<FormState>();
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(l10n.editTitle, style: Theme.of(ctx).textTheme.headlineSmall),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: balanceCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(labelText: l10n.balanceField),
-                  validator: (v) {
-                    final parsed =
-                        double.tryParse((v ?? '').replaceAll(',', '.'));
-                    if (parsed == null || parsed < 0) {
-                      return l10n.invalidAmount;
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: expiryCtrl,
-                  decoration: InputDecoration(
-                    labelText: l10n.expiryField,
-                    hintText: '2031-10-31',
-                  ),
-                  validator: (v) {
-                    final s = (v ?? '').trim();
-                    if (s.isEmpty) return null;
-                    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(s)) {
-                      return l10n.invalidExpiryFormat;
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: nicknameCtrl,
-                  decoration:
-                      InputDecoration(labelText: l10n.nicknameField),
-                ),
-                const SizedBox(height: 18),
-                FilledButton.icon(
-                  icon: const Icon(Icons.save_outlined),
-                  label: Text(l10n.save),
-                  onPressed: () async {
-                    if (!formKey.currentState!.validate()) return;
-                    final newBalance =
-                        double.parse(balanceCtrl.text.replaceAll(',', '.'));
-                    final newExpiry = expiryCtrl.text.trim();
-                    await ref
-                        .read(cardListProvider.notifier)
-                        .updateCard(card.copyWith(
-                          balance: newBalance,
-                          // First manual entry also fixes the initial amount.
-                          initialBalance: card.initialBalance ?? newBalance,
-                          expiryDate: newExpiry.isEmpty ? null : newExpiry,
-                          clearExpiryDate: newExpiry.isEmpty,
-                          nickname: nicknameCtrl.text.trim().isEmpty
-                              ? null
-                              : nicknameCtrl.text.trim(),
-                          isManuallyEdited: true,
-                        ));
-                    if (ctx.mounted) Navigator.of(ctx).pop();
-                  },
-                ),
-                const SizedBox(height: 8),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   static String _last4(String number) =>
       number.length <= 4 ? number : number.substring(number.length - 4);
-
-  static String _groupDigits(String number) {
-    final buffer = StringBuffer();
-    for (var i = 0; i < number.length; i++) {
-      buffer.write(number[i]);
-      if ((i + 1) % 4 == 0 && i + 1 != number.length) buffer.write(' ');
-    }
-    return buffer.toString();
-  }
 }
 
 /// Blue gradient card face with the balance panel and refresh pill.
 class _HeroCardFace extends ConsumerWidget {
-  const _HeroCardFace({required this.card, required this.onRefresh});
+  const _HeroCardFace({
+    required this.card,
+    required this.onRefresh,
+    required this.onAddInitialAmount,
+  });
 
   final GiftCard card;
   final VoidCallback onRefresh;
+
+  /// Opens the edit sheet so the user can type the unknown initial amount.
+  final VoidCallback onAddInitialAmount;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -711,15 +638,18 @@ class _HeroCardFace extends ConsumerWidget {
                 Flexible(
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 5),
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.18),
                       borderRadius: AppRadius.pill,
                     ),
                     child: Text(
                       card.nickname!,
-                      style: theme.textTheme.labelSmall
-                          ?.copyWith(color: Colors.white),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: Colors.white,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -745,36 +675,47 @@ class _HeroCardFace extends ConsumerWidget {
                         children: [
                           Text(
                             l10n.currentBalance,
-                            style: theme.textTheme.bodyMedium
-                                ?.copyWith(color: Colors.white70),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: Colors.white70,
+                            ),
                           ),
                           const SizedBox(height: 2),
                           RichText(
                             text: TextSpan(
-                              style: theme.textTheme.displayMedium
-                                  ?.copyWith(color: AppColors.yellow),
+                              style: theme.textTheme.displayMedium?.copyWith(
+                                color: AppColors.yellow,
+                              ),
                               children: [
                                 TextSpan(
-                                    text:
-                                        '${card.balance.toStringAsFixed(2)} '),
+                                  text: '${card.balance.toStringAsFixed(2)} ',
+                                ),
                                 TextSpan(
                                   text: card.currency,
-                                  style: theme.textTheme.titleLarge
-                                      ?.copyWith(color: Colors.white70),
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    color: Colors.white70,
+                                  ),
                                 ),
                               ],
                             ),
                           ),
-                          if (card.initialBalance != null) ...[
-                            const SizedBox(height: 2),
+                          const SizedBox(height: 2),
+                          if (card.initialBalance != null)
                             Text(
                               l10n.ofInitialAmount(
                                 '${card.initialBalance!.toStringAsFixed(2)} ${card.currency}',
                               ),
-                              style: theme.textTheme.bodySmall
-                                  ?.copyWith(color: Colors.white70),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: Colors.white70,
+                              ),
+                            )
+                          else
+                            // Unknown — typically a card that was already
+                            // spent at its first query: the user supplies it.
+                            _InlineAction(
+                              icon: Icons.edit_outlined,
+                              label: l10n.setInitialAmount,
+                              onTap: onAddInitialAmount,
                             ),
-                          ],
                         ],
                       ),
                     ),
@@ -795,8 +736,10 @@ class _HeroCardFace extends ConsumerWidget {
                               ),
                             )
                           : const Icon(Icons.sync, size: 18),
-                      label: Text(l10n.refreshOnlineTooltip,
-                          overflow: TextOverflow.ellipsis),
+                      label: Text(
+                        l10n.refreshOnlineTooltip,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ],
                 ),
@@ -807,10 +750,10 @@ class _HeroCardFace extends ConsumerWidget {
                     child: LinearProgressIndicator(
                       value: ratio,
                       minHeight: 6,
-                      backgroundColor:
-                          Colors.white.withValues(alpha: 0.25),
-                      valueColor:
-                          const AlwaysStoppedAnimation(AppColors.yellow),
+                      backgroundColor: Colors.white.withValues(alpha: 0.25),
+                      valueColor: const AlwaysStoppedAnimation(
+                        AppColors.yellow,
+                      ),
                     ),
                   ),
                 ],
@@ -819,6 +762,36 @@ class _HeroCardFace extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Small text button on the blue hero (white on the gradient).
+class _InlineAction extends StatelessWidget {
+  const _InlineAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        minimumSize: const Size(0, 30),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+        textStyle: Theme.of(context).textTheme.labelSmall,
+      ),
+      icon: Icon(icon, size: 14),
+      label: Text(label),
     );
   }
 }
@@ -848,8 +821,8 @@ class _ExpiryBanner extends StatelessWidget {
         color: urgent
             ? AppColors.redContainer
             : card.expiryDate == null
-                ? AppColors.chipBlue
-                : AppColors.yellow.withValues(alpha: 0.35),
+            ? AppColors.chipBlue
+            : AppColors.yellow.withValues(alpha: 0.35),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: urgent ? AppColors.red : AppColors.yellowDark,
@@ -859,9 +832,7 @@ class _ExpiryBanner extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            expired
-                ? Icons.event_busy
-                : Icons.warning_amber_rounded,
+            expired ? Icons.event_busy : Icons.warning_amber_rounded,
             size: 26,
             color: urgent ? AppColors.red : AppColors.yellowDark,
           ),
@@ -875,8 +846,8 @@ class _ExpiryBanner extends StatelessWidget {
                       ? l10n.expiredOn(expiryText)
                       // No "Expiry date: unknown" duplication.
                       : card.expiryDate == null
-                          ? l10n.expiryUnknown
-                          : l10n.expiryBannerLine(expiryText),
+                      ? l10n.expiryUnknown
+                      : l10n.expiryBannerLine(expiryText),
                   style: theme.textTheme.titleMedium,
                 ),
                 const SizedBox(height: 4),
@@ -889,10 +860,7 @@ class _ExpiryBanner extends StatelessWidget {
                     else if (days != null && days <= 45)
                       _RedPill(label: l10n.daysRemaining(days))
                     else
-                      Text(
-                        l10n.useInStore,
-                        style: theme.textTheme.bodySmall,
-                      ),
+                      Text(l10n.useInStore, style: theme.textTheme.bodySmall),
                   ],
                 ),
               ],
@@ -919,9 +887,9 @@ class _RedPill extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: Colors.white,
-            ),
+        style: Theme.of(
+          context,
+        ).textTheme.labelSmall?.copyWith(color: Colors.white),
       ),
     );
   }
@@ -951,8 +919,8 @@ class _SegmentToggle extends StatelessWidget {
           child: Text(
             label,
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: selected ? AppColors.slate : AppColors.slateMuted,
-                ),
+              color: selected ? AppColors.slate : AppColors.slateMuted,
+            ),
           ),
         ),
       ),
@@ -977,9 +945,7 @@ class _DetailRow extends StatelessWidget {
             width: 160,
             child: Text(label, style: theme.textTheme.bodyMedium),
           ),
-          Expanded(
-            child: Text(value, style: theme.textTheme.bodyLarge),
-          ),
+          Expanded(child: Text(value, style: theme.textTheme.bodyLarge)),
         ],
       ),
     );
@@ -1085,31 +1051,35 @@ class _ActivityRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context);
-    final date = DateFormat('dd.MM.yyyy • HH:mm').format(
-      DateTime.fromMillisecondsSinceEpoch(transaction.createdAt),
-    );
+    final date = DateFormat(
+      'dd.MM.yyyy • HH:mm',
+    ).format(DateTime.fromMillisecondsSinceEpoch(transaction.createdAt));
 
-    final (IconData icon, Color color, String title) = switch (transaction.type) {
+    final (
+      IconData icon,
+      Color color,
+      String title,
+    ) = switch (transaction.type) {
       CardTransactionType.activation => (
-          Icons.add_card,
-          AppColors.blue,
-          l10n.activityActivation
-        ),
+        Icons.add_card,
+        AppColors.blue,
+        l10n.activityActivation,
+      ),
       CardTransactionType.spend => (
-          Icons.shopping_cart_outlined,
-          AppColors.red,
-          l10n.activitySpend
-        ),
+        Icons.shopping_cart_outlined,
+        AppColors.red,
+        l10n.activitySpend,
+      ),
       CardTransactionType.reload => (
-          Icons.savings_outlined,
-          AppColors.blue,
-          l10n.activityReload
-        ),
+        Icons.savings_outlined,
+        AppColors.blue,
+        l10n.activityReload,
+      ),
       CardTransactionType.edit => (
-          Icons.edit_outlined,
-          AppColors.slateMuted,
-          l10n.activityEdit
-        ),
+        Icons.edit_outlined,
+        AppColors.slateMuted,
+        l10n.activityEdit,
+      ),
     };
 
     final amount = transaction.amount;
@@ -1124,8 +1094,8 @@ class _ActivityRow extends StatelessWidget {
     final amountColor = amount == null
         ? AppColors.slateMuted
         : amount > 0
-            ? AppColors.blue
-            : AppColors.red;
+        ? AppColors.blue
+        : AppColors.red;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),

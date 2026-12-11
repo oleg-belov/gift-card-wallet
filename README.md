@@ -60,6 +60,11 @@ their balances without re-entering those details.
   still save the card — the PDF-detected face value seeds the progress bar.
 - **Duplicate protection** — a card number that is already in the wallet is
   detected instantly (before any network call) and never stored twice.
+- **Share cards by code** — hand one card or the whole wallet to another
+  phone. The sender shows a QR code (share icon on a card, or Profile →
+  Share cards), the receiver scans it in the Scan tab and confirms. No
+  network, no account, nothing stored or sent; cards the receiving phone
+  already has are skipped. A wallet too big for one code gets several.
 - **Checkout view** — barcode/QR toggle, fullscreen cashier barcode at
   maximum screen brightness, PIN reveal, expiry warning banner.
 - **Activity log** — activation, spend/reload deltas from refreshes, manual
@@ -119,6 +124,11 @@ The wallet is protected by a mandatory **4-digit app PIN**:
   database.
 - **Every app open and every return from the background** shows the PIN
   gate; no card data is read while locked.
+- **Share codes are not encrypted** — the QR code of the share feature
+  carries the card number and PIN in plain form, so the receiving phone can
+  read them. It exists only on the sender's screen while the sheet is open;
+  nothing is stored, logged or sent, and both share sheets close the moment
+  the app locks. Show a code only to the person you are sharing with.
 - **Encryption at rest** — all sensitive columns (`cardNumber`, `pin`,
   `nickname`, `balance`, `initialBalance`, `currency`, `status`,
   `expiryDate`, `barcodeFormat`, `barcodeValue`, and the transaction log's
@@ -191,6 +201,13 @@ Three layers, cheapest first — no manual device poking required:
    flutter test integration_test/app_e2e_test.dart -d <device-id>
    ```
 
+   The share feature has a short one of its own: it draws a full share code
+   and reads it back with the scanner of the Scan tab.
+
+   ```bash
+   flutter test integration_test/share_code_e2e_test.dart -d <device-id>
+   ```
+
 3. **adb smoke test** — drives the installed APK through the complete user
    journey *including the real system file picker* (PIN setup → PDF import
    → unlock → replayed sheet → online check → save → duplicate blocked).
@@ -232,14 +249,16 @@ lib/
   services/gifty_api_client.dart # direct Cronet POST (plan B, flag-gated)
   services/voucher_codes.dart # GS1-128 / bare scan-code decoding
   services/voucher_pdf.dart  # voucher PDF text-layer extractor (pure Dart)
+  services/share_code.dart   # wallet share code: encode, decode, pages
   services/balance_service.dart # hidden WebView, sources, fetch hook, queue
   state/providers.dart       # Riverpod: lock state, cards, totals, queue
   screens/                   # lock gate, home shell, wallet, scan, archive,
                              # card detail/checkout, manual check, profile
   widgets/                   # hero balance card, card tile, barcode view,
-                             # Lidl badge, captcha banner
+                             # share code sheet, share import sheet, Lidl
+                             # badge, captcha banner
 test/                        # 100+ unit & widget tests
-integration_test/            # on-device end-to-end journey
+integration_test/            # on-device end-to-end journey, share-code round trip
 tool/                        # pub-cache patches + adb e2e smoke test
 screenshots/                 # the images above
 ```

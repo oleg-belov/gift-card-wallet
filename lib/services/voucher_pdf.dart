@@ -90,7 +90,8 @@ class VoucherPdfExtractor {
       final dict = fontDicts[entry.value];
       if (dict == null) continue;
       final toUnicode = int.tryParse(
-          _toUnicodeRe.firstMatch(dict)?.group(1) ?? '');
+        _toUnicodeRe.firstMatch(dict)?.group(1) ?? '',
+      );
       fonts[entry.key] = _FontInfo(
         isTwoByte: dict.contains('/Type0') || dict.contains('Identity-H'),
         cmap: toUnicode == null ? null : _parseCMap(objects[toUnicode]),
@@ -190,19 +191,13 @@ class VoucherPdfExtractor {
     // strips are repeated vertically — ML Kit's 1D detection needs the bars
     // to have enough height, and identical rows are equivalent to a taller
     // barcode with the same payload.
-    final rowRepeat =
-        paddedH < 300 ? (300 / paddedH).ceil().clamp(1, 12) : 1;
+    final rowRepeat = paddedH < 300 ? (300 / paddedH).ceil().clamp(1, 12) : 1;
     final scan = Uint8List(paddedH * rowRepeat * (stride + 1));
     var scanPos = 0;
     for (var rep = 0; rep < rowRepeat; rep++) {
       for (var y = 0; y < paddedH; y++) {
         scan[scanPos] = 0; // filter type None
-        scan.setRange(
-          scanPos + 1,
-          scanPos + 1 + stride,
-          pixels,
-          y * stride,
-        );
+        scan.setRange(scanPos + 1, scanPos + 1 + stride, pixels, y * stride);
         scanPos += stride + 1;
       }
     }
@@ -348,7 +343,10 @@ class VoucherPdfExtractor {
 
   // --- Content streams -----------------------------------------------------
 
-  static String _extractStreamText(String content, Map<String, _FontInfo> fonts) {
+  static String _extractStreamText(
+    String content,
+    Map<String, _FontInfo> fonts,
+  ) {
     final buffer = StringBuffer();
     String? currentFont;
     for (final m in _textOpRe.allMatches(content)) {
@@ -480,8 +478,7 @@ class VoucherPdfExtractor {
   static String? _findPin(String text) {
     final m =
         RegExp(r'PIN\s*[:\-]?\s*(\d{4})(?!\d)').firstMatch(text) ??
-            RegExp(r'(?<![\dA-Za-z])PIN\D{0,8}?(\d{4})(?!\d)')
-                .firstMatch(text);
+        RegExp(r'(?<![\dA-Za-z])PIN\D{0,8}?(\d{4})(?!\d)').firstMatch(text);
     return m?.group(1);
   }
 
@@ -518,10 +515,13 @@ class VoucherPdfExtractor {
     r'|\[((?:[^\[\]\\]|\\[\s\S])*?)\]\s*TJ'
     r'|\(((?:\\.|[^\\()])*)\)\s*(?:Tj|\x27)',
   );
-  static final _groupedNumberRe =
-      RegExp(r'(?<!\d)((?:\d{4}[ ]){2,5}\d{2,4})(?!\d)');
+  static final _groupedNumberRe = RegExp(
+    r'(?<!\d)((?:\d{4}[ ]){2,5}\d{2,4})(?!\d)',
+  );
   static final _digitRunRe = RegExp(r'(?<!\d)\d{16,20}(?!\d)');
-  static final _valueRe = RegExp(r'(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:CHF|Fr\.?)(?!\w)');
+  static final _valueRe = RegExp(
+    r'(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:CHF|Fr\.?)(?!\w)',
+  );
 }
 
 class _PdfObject {

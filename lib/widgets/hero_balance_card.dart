@@ -28,8 +28,10 @@ class HeroBalanceCard extends ConsumerWidget {
       0,
       (sum, c) => sum + (c.initialBalance ?? 0),
     );
-    // Only meaningful when every card has a known initial amount.
-    final bool progressKnown = cards.isNotEmpty && initialSum > 0;
+    // Only meaningful when every card has a known initial amount — a card
+    // without one would silently shrink the sum the total is compared to.
+    final bool progressKnown =
+        cards.isNotEmpty && cards.every((c) => c.initialBalance != null);
     final ratio = progressKnown ? (total / initialSum).clamp(0.0, 1.0) : null;
 
     return Container(
@@ -54,7 +56,10 @@ class HeroBalanceCard extends ConsumerWidget {
               ),
               const Spacer(),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.18),
                   borderRadius: AppRadius.pill,
@@ -108,7 +113,10 @@ class HeroBalanceCard extends ConsumerWidget {
                 child: FilledButton.icon(
                   onPressed: onScan,
                   icon: const Icon(Icons.qr_code_scanner, size: 20),
-                  label: Text(l10n.scanCardCta, overflow: TextOverflow.ellipsis),
+                  label: Text(
+                    l10n.scanCardCta,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
@@ -120,8 +128,10 @@ class HeroBalanceCard extends ConsumerWidget {
                     side: const BorderSide(color: Colors.white54, width: 1.4),
                   ),
                   icon: const Icon(Icons.keyboard_outlined, size: 20),
-                  label:
-                      Text(l10n.enterCodeCta, overflow: TextOverflow.ellipsis),
+                  label: Text(
+                    l10n.enterCodeCta,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
             ],

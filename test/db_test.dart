@@ -47,11 +47,13 @@ void main() {
   }
 
   test('insert assigns id and round-trips all fields', () async {
-    final id = await dao.insert(GiftCard.draft(
-      cardNumber: '1234567890',
-      pin: '1234',
-      nickname: 'Birthday Card',
-    ));
+    final id = await dao.insert(
+      GiftCard.draft(
+        cardNumber: '1234567890',
+        pin: '1234',
+        nickname: 'Birthday Card',
+      ),
+    );
     final loaded = await dao.getById(id);
     expect(loaded, isNotNull);
     expect(loaded!.cardNumber, '1234567890');
@@ -97,17 +99,22 @@ void main() {
     expect(await dao.getById(id), isNull);
   });
 
-  test('getActive filters spent and expired cards, sorts by expiry',
-      () async {
+  test('getActive filters spent and expired cards, sorts by expiry', () async {
     await dao.insert(card(number: 'A', pin: '1', expiry: '2027-05-01'));
-    await dao.insert(card(number: 'B', pin: '2', expiry: '2026-12-01')); // soonest
-    await dao.insert(card(number: 'C', pin: '3', balance: 0, lastRefreshed: 1731500000000)); // synced as empty
-    await dao.insert(card(
-      number: 'D',
-      pin: '4',
-      status: GiftCardStatus.abgelaufen,
-      expiry: '2020-01-01',
-    )); // expired
+    await dao.insert(
+      card(number: 'B', pin: '2', expiry: '2026-12-01'),
+    ); // soonest
+    await dao.insert(
+      card(number: 'C', pin: '3', balance: 0, lastRefreshed: 1731500000000),
+    ); // synced as empty
+    await dao.insert(
+      card(
+        number: 'D',
+        pin: '4',
+        status: GiftCardStatus.abgelaufen,
+        expiry: '2020-01-01',
+      ),
+    ); // expired
 
     final active = await dao.getActive(today);
     expect(active.map((c) => c.cardNumber), ['B', 'A']);
@@ -135,13 +142,17 @@ void main() {
 
   test('getArchived returns spent and expired cards', () async {
     await dao.insert(card(number: 'A', pin: '1', expiry: '2027-05-01'));
-    await dao.insert(card(number: 'C', pin: '3', balance: 0, lastRefreshed: 1731500000000));
-    await dao.insert(card(
-      number: 'D',
-      pin: '4',
-      status: GiftCardStatus.abgelaufen,
-      expiry: '2020-01-01',
-    ));
+    await dao.insert(
+      card(number: 'C', pin: '3', balance: 0, lastRefreshed: 1731500000000),
+    );
+    await dao.insert(
+      card(
+        number: 'D',
+        pin: '4',
+        status: GiftCardStatus.abgelaufen,
+        expiry: '2020-01-01',
+      ),
+    );
 
     final archived = await dao.getArchived(today);
     expect(archived.map((c) => c.cardNumber).toSet(), {'C', 'D'});
@@ -149,7 +160,9 @@ void main() {
 
   test('getRefreshable skips empty and expired cards', () async {
     await dao.insert(card(number: 'A', pin: '1', expiry: '2027-05-01'));
-    await dao.insert(card(number: 'C', pin: '3', balance: 0, lastRefreshed: 1731500000000));
+    await dao.insert(
+      card(number: 'C', pin: '3', balance: 0, lastRefreshed: 1731500000000),
+    );
     await dao.insert(card(number: 'D', pin: '4', expiry: '2020-01-01'));
 
     final refreshable = await dao.getRefreshable(today);
@@ -157,9 +170,15 @@ void main() {
   });
 
   test('totalActiveBalance sums active cards only', () async {
-    await dao.insert(card(number: 'A', pin: '1', balance: 200, expiry: '2027-05-01'));
-    await dao.insert(card(number: 'B', pin: '2', balance: 250, expiry: '2026-12-01'));
-    await dao.insert(card(number: 'C', pin: '3', balance: 999, expiry: '2020-01-01')); // expired
+    await dao.insert(
+      card(number: 'A', pin: '1', balance: 200, expiry: '2027-05-01'),
+    );
+    await dao.insert(
+      card(number: 'B', pin: '2', balance: 250, expiry: '2026-12-01'),
+    );
+    await dao.insert(
+      card(number: 'C', pin: '3', balance: 999, expiry: '2020-01-01'),
+    ); // expired
 
     expect(await dao.totalActiveBalance(today), 450);
   });

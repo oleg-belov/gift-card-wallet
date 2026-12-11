@@ -41,7 +41,7 @@ class GiftCard {
     required this.pin,
     this.nickname,
     this.balance = 0,
-    this.initialBalance,
+    double? initialBalance,
     this.currency = 'CHF',
     this.status = GiftCardStatus.unbekannt,
     this.expiryDate,
@@ -50,7 +50,9 @@ class GiftCard {
     this.isFavorite = false,
     this.barcodeFormat,
     this.barcodeValue,
-  });
+  }) : initialBalance = initialBalance != null && initialBalance > 0
+           ? initialBalance
+           : null;
 
   /// Creates a card that has not been saved yet (id assigned by the database).
   factory GiftCard.draft({
@@ -74,8 +76,12 @@ class GiftCard {
   final String? nickname;
   final double balance;
 
-  /// Balance when the card entered the wallet: set from the first successful
-  /// fetch or manual entry; online refreshes only change [balance].
+  /// The card's initial amount, fixed once and never changed by a later
+  /// online answer (those only move [balance]): the balance of the card's
+  /// first query, or Lidl's declared card value when that balance was
+  /// already 0. Null means unknown — a zero amount never counts, since
+  /// early versions stored 0.00 for cards that were spent at their first
+  /// query.
   final double? initialBalance;
   final String currency;
   final GiftCardStatus status;
@@ -107,7 +113,7 @@ class GiftCard {
   /// the initial amount is unknown — the UI hides progress bars then.
   double? get usageRatio {
     final initial = initialBalance;
-    if (initial == null || initial <= 0) return null;
+    if (initial == null) return null;
     return (balance / initial).clamp(0.0, 1.0);
   }
 
@@ -136,13 +142,15 @@ class GiftCard {
       pin: pin ?? this.pin,
       nickname: nickname ?? this.nickname,
       balance: balance ?? this.balance,
-      initialBalance:
-          clearInitialBalance ? null : (initialBalance ?? this.initialBalance),
+      initialBalance: clearInitialBalance
+          ? null
+          : (initialBalance ?? this.initialBalance),
       currency: currency ?? this.currency,
       status: status ?? this.status,
       expiryDate: clearExpiryDate ? null : (expiryDate ?? this.expiryDate),
-      lastRefreshed:
-          clearLastRefreshed ? null : (lastRefreshed ?? this.lastRefreshed),
+      lastRefreshed: clearLastRefreshed
+          ? null
+          : (lastRefreshed ?? this.lastRefreshed),
       isManuallyEdited: isManuallyEdited ?? this.isManuallyEdited,
       isFavorite: isFavorite ?? this.isFavorite,
       barcodeFormat: barcodeFormat ?? this.barcodeFormat,
@@ -155,8 +163,7 @@ class GiftCard {
   bool isExpired(DateTime today) {
     final expiry = expiryDate;
     if (expiry == null) return false;
-    final todayIso = _isoDate(today);
-    return expiry.compareTo(todayIso) < 0;
+    return expiry.compareTo(isoDate(today)) < 0;
   }
 
   /// Whole days from [today] until expiry (negative if already expired).
@@ -200,13 +207,12 @@ class GiftCard {
   bool isRefreshCoolingDown(DateTime now) {
     final last = lastRefreshed;
     if (last == null) return false;
-    return now.difference(
-          DateTime.fromMillisecondsSinceEpoch(last),
-        ) <
+    return now.difference(DateTime.fromMillisecondsSinceEpoch(last)) <
         kRefreshCooldown;
   }
 
-  static String _isoDate(DateTime d) =>
+  /// [d] as the ISO day used by [expiryDate] (`YYYY-MM-DD`).
+  static String isoDate(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   /// The balance column is TEXT-affinity since schema v3 (it stores

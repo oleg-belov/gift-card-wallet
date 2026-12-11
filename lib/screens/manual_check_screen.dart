@@ -12,6 +12,20 @@ import '../services/balance_service.dart';
 import '../services/gifty_api.dart';
 import '../state/providers.dart';
 
+/// Opens the visible balance page for [cardId] and lets the paused refresh
+/// queue continue once the user is done.
+Future<void> openManualCheck(
+  BuildContext context,
+  WidgetRef ref,
+  int cardId,
+) async {
+  await Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => ManualCheckScreen(cardId: cardId)));
+  if (!context.mounted) return;
+  await ref.read(refreshProvider.notifier).resumeAfterManual();
+}
+
 /// Visible WebView fallback: when the hidden automation stalls (captcha,
 /// bot checks), the user completes the balance check on screen. The same
 /// fetch/XHR hook captures the API answer, and the app saves the result
@@ -75,10 +89,12 @@ class _ManualCheckScreenState extends ConsumerState<ManualCheckScreen> {
             if (result == 'filled') _prefilled = true;
           }
         }
-        final hookRaw = await controller.evaluateJavascript(
-          source:
-              '(function(){ return window.__lidlGiftResult ? String(window.__lidlGiftResult) : ""; })();',
-        ).timeout(const Duration(seconds: 8), onTimeout: () => null);
+        final hookRaw = await controller
+            .evaluateJavascript(
+              source:
+                  '(function(){ return window.__lidlGiftResult ? String(window.__lidlGiftResult) : ""; })();',
+            )
+            .timeout(const Duration(seconds: 8), onTimeout: () => null);
         final payload = _decodeString(hookRaw);
         GiftyApiOutcome? hookOutcome;
         if (payload != null && payload.isNotEmpty) {
@@ -96,10 +112,12 @@ class _ManualCheckScreenState extends ConsumerState<ManualCheckScreen> {
         }
         if (_saved || !mounted) return;
 
-        final textRaw = await controller.evaluateJavascript(
-          source:
-              '(function(){ return document.body ? document.body.innerText : ""; })();',
-        ).timeout(const Duration(seconds: 8), onTimeout: () => null);
+        final textRaw = await controller
+            .evaluateJavascript(
+              source:
+                  '(function(){ return document.body ? document.body.innerText : ""; })();',
+            )
+            .timeout(const Duration(seconds: 8), onTimeout: () => null);
         final pageText = _decodeString(textRaw) ?? '';
         final parsed = BalanceParser.extractFromPageText(pageText);
         if (parsed.isSuccess) {
@@ -122,8 +140,7 @@ class _ManualCheckScreenState extends ConsumerState<ManualCheckScreen> {
   Future<void> _handleOutcome(GiftyApiOutcome outcome) async {
     if (outcome.errorKey != null) {
       setState(() {
-        _responseMessage =
-            outcome.errorDetail ?? outcome.errorKey;
+        _responseMessage = outcome.errorDetail ?? outcome.errorKey;
       });
       return;
     }
@@ -138,20 +155,20 @@ class _ManualCheckScreenState extends ConsumerState<ManualCheckScreen> {
     _saved = true;
     _pollTimer?.cancel();
 
-    await ref.read(cardListProvider.notifier).updateCard(card.copyWith(
-          balance: result.balance!,
-          status: result.status,
-          expiryDate: result.expiryDate,
-          clearExpiryDate: result.expiryDate == null,
-          lastRefreshed: DateTime.now().millisecondsSinceEpoch,
-        ));
+    // Same rule as the automatic refresh: the remaining balance follows this
+    // answer, and the card's first query fixes its initial amount.
+    await ref.read(cardListProvider.notifier).saveOnlineResult(card, result);
 
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(AppLocalizations.of(context).balanceSavedMsg(
-        result.balance!.toStringAsFixed(2),
-      )),
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          AppLocalizations.of(
+            context,
+          ).balanceSavedMsg(result.balance!.toStringAsFixed(2)),
+        ),
+      ),
+    );
     Navigator.of(context).pop();
   }
 
@@ -187,11 +204,15 @@ class _ManualCheckScreenState extends ConsumerState<ManualCheckScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(statusText,
-                            style: Theme.of(context).textTheme.bodySmall),
+                        Text(
+                          statusText,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                         const SizedBox(height: 4),
-                        Text(l10n.manualCheckHint,
-                            style: Theme.of(context).textTheme.bodySmall),
+                        Text(
+                          l10n.manualCheckHint,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                       ],
                     ),
                   ),
@@ -199,14 +220,14 @@ class _ManualCheckScreenState extends ConsumerState<ManualCheckScreen> {
               ),
             ),
           ),
-            Expanded(
-              child: InAppWebView(
-                initialUrlRequest: URLRequest(url: WebUri(kPrimarySource.url)),
-                initialSettings: InAppWebViewSettings(
-                  javaScriptEnabled: true,
-                  transparentBackground: false,
-                  userAgent: kChromeMobileUserAgent,
-                ),
+          Expanded(
+            child: InAppWebView(
+              initialUrlRequest: URLRequest(url: WebUri(kPrimarySource.url)),
+              initialSettings: InAppWebViewSettings(
+                javaScriptEnabled: true,
+                transparentBackground: false,
+                userAgent: kChromeMobileUserAgent,
+              ),
               initialUserScripts: UnmodifiableListView<UserScript>([
                 UserScript(
                   source: kHookScript,
