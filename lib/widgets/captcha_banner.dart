@@ -32,7 +32,10 @@ class CaptchaBanner extends ConsumerWidget {
             refresh.errorKey == null
                 ? l10n.captchaDefaultTitle
                 : localizedRefreshError(
-                    l10n, refresh.errorKey, refresh.errorDetail),
+                    l10n,
+                    refresh.errorKey,
+                    refresh.errorDetail,
+                  ),
             style: theme.textTheme.titleMedium?.copyWith(color: Colors.white),
           ),
           subtitle: Text(
@@ -41,8 +44,7 @@ class CaptchaBanner extends ConsumerWidget {
           ),
           trailing: IconButton(
             icon: const Icon(Icons.close, color: Colors.white70),
-            onPressed: () =>
-                ref.read(refreshProvider.notifier).dismissStatus(),
+            onPressed: () => ref.read(refreshProvider.notifier).dismissStatus(),
           ),
           onTap: onOpenManual,
         ),

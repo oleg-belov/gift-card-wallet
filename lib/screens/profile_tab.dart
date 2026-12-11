@@ -2,14 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/generated/app_localizations.dart';
+import '../services/external_apps.dart';
 import '../state/providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/share_code_sheet.dart';
+import '../widgets/stat_tile.dart';
 import 'lock_screen.dart';
+import 'statistics_screen.dart';
 
-/// Profile tab: language, wallet stats, security (PIN / lock) and data
-/// housekeeping.
+/// Profile tab: language, wallet stats, spending, security (PIN / lock),
+/// the Lidl Plus shortcut and data housekeeping.
 class ProfileTab extends ConsumerWidget {
-  const ProfileTab({super.key});
+  const ProfileTab({super.key, this.visible = true});
+
+  /// Whether this tab is currently visible. The spending figures load from
+  /// the activity log only once the tab is shown — the shell keeps every
+  /// tab built in an [IndexedStack].
+  final bool visible;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -31,14 +40,14 @@ class ProfileTab extends ConsumerWidget {
           child: Row(
             children: [
               Expanded(
-                child: _StatTile(
+                child: StatTile(
                   label: l10n.statTotalCards,
                   value: '${cards.length}',
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _StatTile(
+                child: StatTile(
                   label: l10n.statActiveCards,
                   value: '${active.length}',
                   highlight: true,
@@ -46,7 +55,7 @@ class ProfileTab extends ConsumerWidget {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _StatTile(
+                child: StatTile(
                   label: l10n.statArchivedCards,
                   value: '${archived.length}',
                 ),
@@ -80,16 +89,31 @@ class ProfileTab extends ConsumerWidget {
                       const SizedBox(height: 4),
                       Text(
                         '${total.toStringAsFixed(2)} $currency',
-                        style: theme.textTheme.headlineMedium
-                            ?.copyWith(color: Colors.white),
+                        style: theme.textTheme.headlineMedium?.copyWith(
+                          color: Colors.white,
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const Icon(Icons.savings_outlined,
-                    color: AppColors.yellow, size: 34),
+                const Icon(
+                  Icons.savings_outlined,
+                  color: AppColors.yellow,
+                  size: 34,
+                ),
               ],
             ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: _SpendingCard(
+            visible: visible,
+            currency: currency,
+            onOpen: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const StatisticsScreen())),
           ),
         ),
         _SectionHeader(title: l10n.languageSection),
@@ -131,22 +155,86 @@ class ProfileTab extends ConsumerWidget {
               children: [
                 ListTile(
                   leading: const Icon(Icons.password, color: AppColors.blue),
-                  title: Text(l10n.changePinMenu,
-                      style: theme.textTheme.titleMedium),
-                  trailing:
-                      const Icon(Icons.chevron_right, color: AppColors.slateMuted),
+                  title: Text(
+                    l10n.changePinMenu,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: AppColors.slateMuted,
+                  ),
                   onTap: () => showChangePinSheet(context),
                 ),
                 const Divider(height: 1, indent: 16, endIndent: 16),
                 ListTile(
-                  leading: const Icon(Icons.lock_outline, color: AppColors.blue),
-                  title:
-                      Text(l10n.lockNow, style: theme.textTheme.titleMedium),
-                  trailing: const Icon(Icons.chevron_right,
-                      color: AppColors.slateMuted),
+                  leading: const Icon(
+                    Icons.lock_outline,
+                    color: AppColors.blue,
+                  ),
+                  title: Text(l10n.lockNow, style: theme.textTheme.titleMedium),
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: AppColors.slateMuted,
+                  ),
                   onTap: () => ref.read(lockStateProvider.notifier).lock(),
                 ),
               ],
+            ),
+          ),
+        ),
+        _SectionHeader(title: l10n.shareSection),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Material(
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: const BorderSide(color: AppColors.outline),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: const Icon(Icons.qr_code_2, color: AppColors.blue),
+              title: Text(l10n.shareCards, style: theme.textTheme.titleMedium),
+              subtitle: Text(
+                l10n.shareCardsSubtitle,
+                style: theme.textTheme.bodySmall,
+              ),
+              trailing: const Icon(
+                Icons.chevron_right,
+                color: AppColors.slateMuted,
+              ),
+              onTap: () => showShareCodeSheet(context, active),
+            ),
+          ),
+        ),
+        _SectionHeader(title: l10n.lidlPlusSection),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Material(
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: const BorderSide(color: AppColors.outline),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: const Icon(
+                Icons.local_offer_outlined,
+                color: AppColors.blue,
+              ),
+              title: Text(
+                l10n.openLidlPlus,
+                style: theme.textTheme.titleMedium,
+              ),
+              subtitle: Text(
+                l10n.lidlPlusSubtitle,
+                style: theme.textTheme.bodySmall,
+              ),
+              trailing: const Icon(
+                Icons.open_in_new,
+                color: AppColors.slateMuted,
+              ),
+              onTap: () => openLidlPlus(context),
             ),
           ),
         ),
@@ -164,8 +252,9 @@ class ProfileTab extends ConsumerWidget {
               children: [
                 Text(
                   l10n.appTitle,
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(color: AppColors.blue),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: AppColors.blue,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(l10n.personalUseNotice, style: theme.textTheme.bodyMedium),
@@ -189,46 +278,74 @@ class _SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-      child: Text(
-        title,
-        style: Theme.of(context).textTheme.headlineSmall,
-      ),
+      child: Text(title, style: Theme.of(context).textTheme.headlineSmall),
     );
   }
 }
 
-class _StatTile extends StatelessWidget {
-  const _StatTile({
-    required this.label,
-    required this.value,
-    this.highlight = false,
+/// The last twelve months' spending at a glance; tapping opens the full
+/// statistics screen.
+class _SpendingCard extends ConsumerWidget {
+  const _SpendingCard({
+    required this.visible,
+    required this.currency,
+    required this.onOpen,
   });
 
-  final String label;
-  final String value;
-  final bool highlight;
+  final bool visible;
+  final String currency;
+  final VoidCallback onOpen;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: highlight ? AppColors.yellow : Colors.white,
+    final stats = visible ? ref.watch(spendingStatsProvider).value : null;
+
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: highlight ? AppColors.yellowDark : AppColors.outline,
-        ),
+        side: const BorderSide(color: AppColors.outline),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(value, style: theme.textTheme.headlineMedium),
-          Text(
-            label,
-            style: theme.textTheme.bodySmall,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.spendingWindowCaption.toUpperCase(),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: AppColors.slateMuted,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      stats == null
+                          ? '…'
+                          : '${stats.totalSpent.toStringAsFixed(2)} $currency',
+                      style: theme.textTheme.headlineMedium,
+                    ),
+                    Text(
+                      l10n.monthlyAverageValue(
+                        stats?.averagePerMonth.toStringAsFixed(2) ?? '…',
+                      ),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: AppColors.slateMuted),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

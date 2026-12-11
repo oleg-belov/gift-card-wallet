@@ -38,8 +38,11 @@ class BalanceCheckTab extends ConsumerWidget {
           ),
           child: Row(
             children: [
-              const Icon(Icons.account_balance_wallet_outlined,
-                  size: 40, color: AppColors.yellow),
+              const Icon(
+                Icons.account_balance_wallet_outlined,
+                size: 40,
+                color: AppColors.yellow,
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -47,14 +50,16 @@ class BalanceCheckTab extends ConsumerWidget {
                   children: [
                     Text(
                       l10n.balanceCheckTitle,
-                      style: theme.textTheme.headlineMedium
-                          ?.copyWith(color: Colors.white),
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        color: Colors.white,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       l10n.balanceCheckIntro,
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: Colors.white70),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: Colors.white70,
+                      ),
                     ),
                   ],
                 ),
@@ -85,16 +90,15 @@ class BalanceCheckTab extends ConsumerWidget {
                   const SizedBox(
                     width: 18,
                     height: 18,
-                    child:
-                        CircularProgressIndicator(strokeWidth: 2),
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      l10n.refreshQueueStatus(
-                          refresh.completed, refresh.total),
-                      style: theme.textTheme.labelLarge
-                          ?.copyWith(color: AppColors.blue),
+                      l10n.refreshQueueStatus(refresh.completed, refresh.total),
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: AppColors.blue,
+                      ),
                     ),
                   ),
                 ],
@@ -136,14 +140,16 @@ class BalanceCheckTab extends ConsumerWidget {
             ),
           )
         else
-          ...refreshable.map((card) => _CheckableCardTile(
-                card: card,
-                onOpenDetails: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => CardDetailScreen(cardId: card.id!),
-                  ),
+          ...refreshable.map(
+            (card) => _CheckableCardTile(
+              card: card,
+              onOpenDetails: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => CardDetailScreen(cardId: card.id!),
                 ),
-              )),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -152,10 +158,7 @@ class BalanceCheckTab extends ConsumerWidget {
 /// Shown when the refresh queue paused or errored: jump straight into the
 /// visible manual check for the stalled card.
 class _QueueNotice extends ConsumerWidget {
-  const _QueueNotice({
-    required this.cardId,
-    required this.onOpenManualCheck,
-  });
+  const _QueueNotice({required this.cardId, required this.onOpenManualCheck});
 
   final int? cardId;
   final void Function(int cardId) onOpenManualCheck;
@@ -182,8 +185,9 @@ class _QueueNotice extends ConsumerWidget {
               refresh.phase == RefreshPhase.captchaStall
                   ? l10n.captchaBannerAction
                   : l10n.queryFailed,
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: Color(0xFFB0000C)),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: Color(0xFFB0000C),
+              ),
             ),
           ),
           FilledButton(
@@ -192,9 +196,7 @@ class _QueueNotice extends ConsumerWidget {
               foregroundColor: Colors.white,
               minimumSize: const Size(0, 40),
             ),
-            onPressed: cardId == null
-                ? null
-                : () => onOpenManualCheck(cardId!),
+            onPressed: cardId == null ? null : () => onOpenManualCheck(cardId!),
             child: Text(l10n.openBalancePage),
           ),
         ],
@@ -214,7 +216,8 @@ class _CheckableCardTile extends ConsumerWidget {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context);
     final refresh = ref.watch(refreshProvider);
-    final isCurrent = refresh.currentCardId == card.id &&
+    final isCurrent =
+        refresh.currentCardId == card.id &&
         (refresh.phase == RefreshPhase.running ||
             refresh.phase == RefreshPhase.captchaStall);
     final last4 = card.cardNumber.length <= 4
@@ -236,88 +239,90 @@ class _CheckableCardTile extends ConsumerWidget {
         child: InkWell(
           onTap: onOpenDetails,
           child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.chipBlue,
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.chipBlue,
+                  ),
+                  child: const Icon(Icons.credit_card, color: AppColors.blue),
                 ),
-                child: const Icon(Icons.credit_card, color: AppColors.blue),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      card.nickname ?? '•••• $last4',
-                      style: theme.textTheme.titleMedium,
-                      maxLines: 1,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        card.nickname ?? '•••• $last4',
+                        style: theme.textTheme.titleMedium,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        '${card.balance.toStringAsFixed(2)} ${card.currency}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (isCurrent) ...[
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        l10n.currentlyChecking,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: AppColors.yellowDark,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${refresh.completed < refresh.total ? refresh.completed + 1 : refresh.completed}/${refresh.total}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: AppColors.slateMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ] else
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 42),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      textStyle: theme.textTheme.labelMedium,
+                    ),
+                    onPressed: () async {
+                      final id = card.id!;
+                      // Point the queue at this card so the manual screen and
+                      // the captcha banner resume in the right context. The
+                      // row rebuilds once the refresh state changes (the
+                      // button swaps for a progress label), so capture the
+                      // navigator before awaiting — the widget that spawned
+                      // the press may be gone afterwards.
+                      final navigator = Navigator.of(context);
+                      await ref
+                          .read(refreshProvider.notifier)
+                          .refreshSingle(card);
+                      navigator.push(
+                        MaterialPageRoute(
+                          builder: (_) => ManualCheckScreen(cardId: id),
+                        ),
+                      );
+                    },
+                    child: Text(
+                      l10n.openBalancePage,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    Text(
-                      '${card.balance.toStringAsFixed(2)} ${card.currency}',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              if (isCurrent) ...[
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      l10n.currentlyChecking,
-                      style: theme.textTheme.labelSmall
-                          ?.copyWith(color: AppColors.yellowDark),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${refresh.completed < refresh.total ? refresh.completed + 1 : refresh.completed}/${refresh.total}',
-                      style: theme.textTheme.labelSmall
-                          ?.copyWith(color: AppColors.slateMuted),
-                    ),
-                  ],
-                ),
-              ] else
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 42),
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    textStyle: theme.textTheme.labelMedium,
                   ),
-                  onPressed: () async {
-                    final id = card.id!;
-                    // Point the queue at this card so the manual screen and
-                    // the captcha banner resume in the right context. The
-                    // row rebuilds once the refresh state changes (the
-                    // button swaps for a progress label), so capture the
-                    // navigator before awaiting — the widget that spawned
-                    // the press may be gone afterwards.
-                    final navigator = Navigator.of(context);
-                    await ref
-                        .read(refreshProvider.notifier)
-                        .refreshSingle(card);
-                    navigator.push(
-                      MaterialPageRoute(
-                        builder: (_) => ManualCheckScreen(cardId: id),
-                      ),
-                    );
-                  },
-                  child: Text(
-                    l10n.openBalancePage,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }

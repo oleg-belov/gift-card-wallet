@@ -10,6 +10,7 @@ import '../models/card_transaction.dart';
 import '../models/gift_card.dart';
 import '../services/balance_service.dart';
 import '../services/crypto_service.dart';
+import '../services/spending_stats.dart';
 
 /// Overridden in main() with the database opened before runApp().
 final databaseProvider = Provider<Database>((ref) {
@@ -30,7 +31,10 @@ final cryptoProvider = Provider<CardCrypto>((ref) {
 });
 
 final cardDaoProvider = Provider<CardDao>((ref) {
-  return CardDao(ref.watch(databaseProvider), crypto: ref.watch(cryptoProvider));
+  return CardDao(
+    ref.watch(databaseProvider),
+    crypto: ref.watch(cryptoProvider),
+  );
 });
 
 final transactionDaoProvider = Provider<TransactionDao>((ref) {
@@ -64,14 +68,15 @@ class PendingCardImport {
   final String? barcodeFormat;
 }
 
-final pendingCardImportProvider = StateProvider<PendingCardImport?>((ref) => null);
+final pendingCardImportProvider = StateProvider<PendingCardImport?>(
+  (ref) => null,
+);
 
 /// Settings key under which the manually chosen app language is persisted.
 const kLocaleSettingKey = 'locale';
 
 /// The app language picked in the UI; null means "follow the device".
-final localeProvider =
-    StateNotifierProvider<LocaleNotifier, Locale?>((ref) {
+final localeProvider = StateNotifierProvider<LocaleNotifier, Locale?>((ref) {
   return LocaleNotifier(ref);
 });
 
@@ -92,7 +97,8 @@ class LocaleNotifier extends StateNotifier<Locale?> {
 
   /// Toggles between English and German and persists the choice.
   Future<void> toggle() async {
-    final current = state?.languageCode ??
+    final current =
+        state?.languageCode ??
         // Fall back to the device language when the user has not chosen yet.
         (WidgetsBinding.instance.platformDispatcher.locale.languageCode == 'de'
             ? 'de'
@@ -110,9 +116,7 @@ enum AppLockState { setup, locked, unlocked }
 /// (which forgets the derived key so data at rest is ciphertext-only).
 class LockNotifier extends StateNotifier<AppLockState> {
   LockNotifier(this._ref)
-    : super(_readConfigured(_ref)
-          ? AppLockState.locked
-          : AppLockState.setup) {
+    : super(_readConfigured(_ref) ? AppLockState.locked : AppLockState.setup) {
     _configured = _readConfigured(_ref);
   }
 
@@ -182,8 +186,9 @@ class LockNotifier extends StateNotifier<AppLockState> {
   }
 }
 
-final lockStateProvider =
-    StateNotifierProvider<LockNotifier, AppLockState>((ref) {
+final lockStateProvider = StateNotifierProvider<LockNotifier, AppLockState>((
+  ref,
+) {
   return LockNotifier(ref);
 });
 
@@ -192,12 +197,12 @@ enum AddCardStatus { added, duplicate }
 
 class AddCardResult {
   const AddCardResult.added(this.id)
-      : status = AddCardStatus.added,
-        existing = null;
+    : status = AddCardStatus.added,
+      existing = null;
 
   const AddCardResult.duplicate(this.existing)
-      : status = AddCardStatus.duplicate,
-        id = null;
+    : status = AddCardStatus.duplicate,
+      id = null;
 
   final AddCardStatus status;
   final int? id;
@@ -271,6 +276,28 @@ class CardListNotifier extends StateNotifier<AsyncValue<List<GiftCard>>> {
     await reload();
   }
 
+  /// Persists an answer the user completed on the visible balance page. It
+  /// follows the same rule as the automatic refresh (see
+  /// [BalanceResult.applyTo]) and logs the same activity rows — activation
+  /// on the card's first query, then purchase or reload — rather than the
+  /// "manual correction" a balance edit would leave behind.
+  Future<void> saveOnlineResult(GiftCard card, BalanceResult result) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final updated = result.applyTo(card, now: now);
+    await _dao.update(updated);
+    if (updated.id != null) {
+      final row = CardTransaction.balanceChange(
+        cardId: updated.id!,
+        previousBalance: card.balance,
+        newBalance: updated.balance,
+        firstQuery: card.lastRefreshed == null,
+        now: now,
+      );
+      if (row != null) await _recordSilently(row);
+    }
+    await reload();
+  }
+
   Future<void> setFavorite(GiftCard card, bool favorite) async {
     await _dao.update(card.copyWith(isFavorite: favorite));
     await reload();
@@ -324,11 +351,11 @@ class CardListNotifier extends StateNotifier<AsyncValue<List<GiftCard>>> {
 
 final cardListProvider =
     StateNotifierProvider<CardListNotifier, AsyncValue<List<GiftCard>>>(
-  (ref) => CardListNotifier(
-    ref.watch(cardDaoProvider),
-    ref.watch(transactionDaoProvider),
-  ),
-);
+      (ref) => CardListNotifier(
+        ref.watch(cardDaoProvider),
+        ref.watch(transactionDaoProvider),
+      ),
+    );
 
 DateTime _today() {
   final now = DateTime.now();
@@ -349,18 +376,25 @@ final archivedCardsProvider = Provider<List<GiftCard>>((ref) {
 });
 
 final totalActiveBalanceProvider = Provider<double>((ref) {
-  return ref
-      .watch(activeCardsProvider)
-      .fold(0.0, (sum, c) => sum + c.balance);
+  return ref.watch(activeCardsProvider).fold(0.0, (sum, c) => sum + c.balance);
 });
 
 /// Balance history of one card, newest first. Watching [cardListProvider]
 /// keeps it in sync after refreshes, edits and deletions.
 final cardTransactionsProvider =
     FutureProvider.family<List<CardTransaction>, int>((ref, cardId) async {
+      ref.watch(cardListProvider);
+      final dao = ref.watch(transactionDaoProvider);
+      return dao.listForCard(cardId);
+    });
+
+/// Spending statistics over the activity log of every card. Watching
+/// [cardListProvider] keeps them current after refreshes, edits and
+/// deletions, like [cardTransactionsProvider].
+final spendingStatsProvider = FutureProvider<SpendingStats>((ref) async {
   ref.watch(cardListProvider);
-  final dao = ref.watch(transactionDaoProvider);
-  return dao.listForCard(cardId);
+  final transactions = await ref.watch(transactionDaoProvider).listAll();
+  return computeSpendingStats(transactions, now: DateTime.now());
 });
 
 /// Aggregates for the archive screen's stat cards.
@@ -388,8 +422,7 @@ final archivedStatsProvider = Provider<ArchivedStats>((ref) {
     count: cards.length,
     spentCount: spent.length,
     expiredCount: cards.length - spent.length,
-    totalRedeemed:
-        spent.fold(0.0, (sum, c) => sum + (c.initialBalance ?? 0)),
+    totalRedeemed: spent.fold(0.0, (sum, c) => sum + (c.initialBalance ?? 0)),
   );
 });
 
@@ -471,9 +504,18 @@ class RefreshNotifier extends StateNotifier<RefreshState> {
   /// per-card queries bypass the cooldown.
   Future<void> refreshAll() async {
     if (isRunning) return;
+    final cards = await _ref
+        .read(cardDaoProvider)
+        .getRefreshable(DateTime.now());
+    await refreshCards(cards);
+  }
+
+  /// Runs exactly [cards] through the queue — for cards the automatic
+  /// refresh skips, e.g. archived ones whose initial amount is still unknown.
+  Future<void> refreshCards(List<GiftCard> cards) async {
+    if (isRunning || cards.isEmpty) return;
     final dao = _ref.read(cardDaoProvider);
     final service = _ref.read(balanceServiceProvider);
-    final cards = await dao.getRefreshable(DateTime.now());
 
     state = RefreshState(
       phase: RefreshPhase.running,
@@ -547,10 +589,7 @@ class RefreshNotifier extends StateNotifier<RefreshState> {
         return;
       }
     }
-    state = state.copyWith(
-      phase: RefreshPhase.done,
-      completed: state.total,
-    );
+    state = state.copyWith(phase: RefreshPhase.done, completed: state.total);
   }
 
   Future<RefreshOutcome> _processCard(
@@ -571,20 +610,16 @@ class RefreshNotifier extends StateNotifier<RefreshState> {
 
     if (outcome.result.isSuccess) {
       final newBalance = outcome.result.balance!;
-      final isFirstSync = card.lastRefreshed == null;
-      final updated = card.copyWith(
-        balance: newBalance,
-        // The add-time amount: set from the first successful fetch and kept
-        // afterwards — later syncs only change the remaining balance.
-        initialBalance: card.initialBalance ?? (isFirstSync ? newBalance : null),
-        status: outcome.result.status,
-        expiryDate: outcome.result.expiryDate,
-        clearExpiryDate: outcome.result.expiryDate == null,
-        lastRefreshed: DateTime.now().millisecondsSinceEpoch,
+      final isFirstQuery = card.lastRefreshed == null;
+      final updated = outcome.result.applyTo(
+        card,
+        now: DateTime.now().millisecondsSinceEpoch,
       );
       if (kDebugMode) {
-        debugPrint('SYNC: card ${card.id} balance '
-            '${outcome.result.balance} status ${outcome.result.status}');
+        debugPrint(
+          'SYNC: card ${card.id} balance '
+          '${outcome.result.balance} status ${outcome.result.status}',
+        );
       }
       try {
         await dao.update(updated);
@@ -593,7 +628,7 @@ class RefreshNotifier extends StateNotifier<RefreshState> {
             cardId: updated.id!,
             previousBalance: card.balance,
             newBalance: newBalance,
-            isFirstSync: isFirstSync,
+            isFirstQuery: isFirstQuery,
           );
         }
         await _ref.read(cardListProvider.notifier).reload();
@@ -606,8 +641,10 @@ class RefreshNotifier extends StateNotifier<RefreshState> {
       }
     } else {
       if (kDebugMode) {
-        debugPrint('SYNC: card ${card.id} failed: '
-            '${outcome.errorKey} (${outcome.errorDetail})');
+        debugPrint(
+          'SYNC: card ${card.id} failed: '
+          '${outcome.errorKey} (${outcome.errorDetail})',
+        );
       }
       if (updateUi) {
         // A cancelled query (app locked, superseded by another refresh) is
@@ -627,39 +664,23 @@ class RefreshNotifier extends StateNotifier<RefreshState> {
   }
 
   /// Appends the matching activity row for a persisted balance change:
-  /// activation on the first sync, spend/reload for later deltas.
+  /// activation on the first query, spend/reload for later deltas.
   Future<void> _recordBalanceChange({
     required int cardId,
     required double previousBalance,
     required double newBalance,
-    required bool isFirstSync,
+    required bool isFirstQuery,
   }) async {
-    final delta = newBalance - previousBalance;
-    final CardTransactionType type;
-    final double? amount;
-    if (isFirstSync) {
-      type = CardTransactionType.activation;
-      amount = newBalance;
-    } else if (delta < 0) {
-      type = CardTransactionType.spend;
-      amount = delta;
-    } else if (delta > 0) {
-      type = CardTransactionType.reload;
-      amount = delta;
-    } else {
-      // Same balance as before — nothing worth logging.
-      return;
-    }
+    final row = CardTransaction.balanceChange(
+      cardId: cardId,
+      previousBalance: previousBalance,
+      newBalance: newBalance,
+      firstQuery: isFirstQuery,
+      now: DateTime.now().millisecondsSinceEpoch,
+    );
+    if (row == null) return;
     try {
-      await _ref.watch(transactionDaoProvider).insert(
-            CardTransaction(
-              cardId: cardId,
-              type: type,
-              amount: amount,
-              balanceAfter: newBalance,
-              createdAt: DateTime.now().millisecondsSinceEpoch,
-            ),
-          );
+      await _ref.read(transactionDaoProvider).insert(row);
     } on StateError {
       // Crypto session locked mid-queue; the card update above already
       // failed in that case too.
@@ -671,16 +692,14 @@ class RefreshNotifier extends StateNotifier<RefreshState> {
   Future<void> resumeAfterManual() async {
     _paused = false;
     if (state.phase == RefreshPhase.captchaStall) {
-      state = state.copyWith(
-        phase: RefreshPhase.idle,
-        clearError: true,
-      );
+      state = state.copyWith(phase: RefreshPhase.idle, clearError: true);
       await refreshAll();
     }
   }
 
   void dismissStatus() {
-    if (state.phase == RefreshPhase.done || state.phase == RefreshPhase.captchaStall) {
+    if (state.phase == RefreshPhase.done ||
+        state.phase == RefreshPhase.captchaStall) {
       state = const RefreshState();
     }
   }
@@ -691,7 +710,6 @@ class RefreshNotifier extends StateNotifier<RefreshState> {
   }
 }
 
-final refreshProvider =
-    StateNotifierProvider<RefreshNotifier, RefreshState>(
+final refreshProvider = StateNotifierProvider<RefreshNotifier, RefreshState>(
   (ref) => RefreshNotifier(ref),
 );

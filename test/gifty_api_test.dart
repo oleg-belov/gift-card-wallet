@@ -122,11 +122,64 @@ void main() {
     });
 
     test('zero and small integers need no confirmation', () {
-      final outcome = GiftyApiParser.parse(jsonEncode({
-        'status': 'ACTIVE',
-        'balance': {'amount': 0, 'currency': 'CHF'},
-      }))!;
+      final outcome = GiftyApiParser.parse(
+        jsonEncode({
+          'status': 'ACTIVE',
+          'balance': {'amount': 0, 'currency': 'CHF'},
+        }),
+      )!;
       expect(GiftyApiParser.needsPageConfirmation(outcome), isFalse);
+    });
+
+    test("reads the card's value from the real spent-card response", () {
+      // The lot names the per-card amount twice: profile
+      // "Giftcard (ENT) 100 CHF" and description "2100 x CHF 100".
+      final outcome = GiftyApiParser.parse(spentPayload)!;
+      expect(outcome.result.faceValue, 100);
+    });
+
+    test('card value needs the lot and agreement when it is named twice', () {
+      double? faceValue(Map<String, Object?> body) => GiftyApiParser.parse(
+        jsonEncode({
+          'status': 'ACTIVE',
+          'balance': {'amount': 0, 'currency': 'CHF'},
+          ...body,
+        }),
+      )!.result.faceValue;
+
+      expect(faceValue({}), isNull);
+      // Both places present but disagreeing: no guess.
+      expect(
+        faceValue({
+          'lot': {
+            'profile': {'name': 'Giftcard 50 CHF'},
+            'description': '2100 x CHF 100',
+          },
+        }),
+        isNull,
+      );
+      // Either place alone is enough.
+      expect(
+        faceValue({
+          'lot': {
+            'profile': {'name': 'Giftcard (ENT) 50 CHF'},
+          },
+        }),
+        50,
+      );
+      expect(
+        faceValue({
+          'lot': {'description': '500 x CHF 49.90'},
+        }),
+        49.9,
+      );
+      // Thousands separators are not interpreted ("1.000" is never 1.00).
+      expect(
+        faceValue({
+          'lot': {'description': "2100 x CHF 1'000"},
+        }),
+        isNull,
+      );
     });
   });
 }

@@ -15,9 +15,11 @@ import '../state/providers.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_text.dart';
 import '../services/balance_service.dart';
+import '../services/share_code.dart';
 import '../services/voucher_codes.dart';
 import '../services/voucher_pdf.dart';
 import '../widgets/lidl_badge.dart';
+import '../widgets/share_import_sheet.dart';
 import 'manual_check_screen.dart';
 
 /// Scan tab: dark camera view with a yellow corner-bracket viewfinder,
@@ -41,6 +43,12 @@ class _ScanTabState extends ConsumerState<ScanTab>
   MobileScannerController? _cameraController;
   bool _handled = false;
   int _mode = 0; // 0 = barcode camera, 1 = manual entry, 2 = gallery
+
+  /// The share code that was last handled. The camera keeps reporting a
+  /// code while it stays in view, so the same text is ignored until the tab
+  /// is left or another code appears — dismissing the sheet must not
+  /// reopen it.
+  String? _lastShareCode;
 
   /// Created lazily on first build of the visible tab; a `late final` field
   /// would be created during dispose() when the tab was never shown, which
@@ -68,8 +76,10 @@ class _ScanTabState extends ConsumerState<ScanTab>
         if (!mounted) return;
         ref.read(pendingCardImportProvider.notifier).state = null;
         if (kDebugMode) {
-          debugPrint('E2E: replay sheet opened '
-              'card=…${pending.cardNumber.substring(pending.cardNumber.length - 4)}');
+          debugPrint(
+            'E2E: replay sheet opened '
+            'card=…${pending.cardNumber.substring(pending.cardNumber.length - 4)}',
+          );
         }
         _openEntrySheet(
           presetNumber: pending.cardNumber,
@@ -88,10 +98,12 @@ class _ScanTabState extends ConsumerState<ScanTab>
     if (widget.active && !old.active) {
       _ensureCamera();
       _handled = false;
+      _lastShareCode = null;
     } else if (!widget.active && old.active) {
       // Drop the one-shot flag so the next visit can scan again, and pause
       // the camera while hidden.
       _handled = false;
+      _lastShareCode = null;
       _cameraController?.stop();
     }
   }
@@ -117,6 +129,23 @@ class _ScanTabState extends ConsumerState<ScanTab>
     for (final barcode in capture.barcodes) {
       final value = barcode.rawValue;
       if (value == null || value.isEmpty) continue;
+      // A share code from another phone opens the share import instead of
+      // the card entry sheet.
+      if (value == _lastShareCode) continue;
+      final shared = decodeShareCode(value);
+      if (shared != null) {
+        setState(() {
+          _handled = true;
+          _lastShareCode = value;
+        });
+        _openShareImportSheet(shared);
+        return;
+      }
+      if (isUnsupportedShareCode(value)) {
+        setState(() => _lastShareCode = value);
+        _showMessage(AppLocalizations.of(context).shareCodeUnsupported);
+        continue;
+      }
       // Real voucher barcodes are GS1-128 element strings (AI 01 GTIN +
       // AI 90 card number); bare card numbers are long digit strings per
       // the Lidl form validation. Anything else is ignored so the user
@@ -132,6 +161,31 @@ class _ScanTabState extends ConsumerState<ScanTab>
       );
       return;
     }
+  }
+
+  /// Cards read from another phone's share code: ask first, then add the
+  /// ones the wallet does not have yet and show the wallet.
+  Future<void> _openShareImportSheet(List<GiftCard> cards) async {
+    final result = await showShareImportSheet(context, cards);
+    if (!mounted) return;
+    setState(() => _handled = false);
+    final import = result;
+    if (import == null || import.added == 0) return;
+    if (kDebugMode) {
+      debugPrint(
+        'E2E: share import '
+        'added=${import.added} skipped=${import.skipped}',
+      );
+    }
+    final l10n = AppLocalizations.of(context);
+    final message = l10n.shareImportedMsg(import.added);
+    _showMessage(
+      import.skipped == 0
+          ? message
+          : '$message, ${l10n.shareImportSkippedMsg(import.skipped)}',
+    );
+    // The balances come from the other phone, so none was verified here.
+    widget.onCardSaved?.call(false);
   }
 
   Future<void> _pickImportFile() async {
@@ -207,8 +261,10 @@ class _ScanTabState extends ConsumerState<ScanTab>
         return null;
       }
       if (kDebugMode) {
-        debugPrint('E2E: pdf barcode analyze: '
-            '${capture.barcodes.length} barcode(s)');
+        debugPrint(
+          'E2E: pdf barcode analyze: '
+          '${capture.barcodes.length} barcode(s)',
+        );
       }
       for (final barcode in capture.barcodes) {
         final value = barcode.rawValue;
@@ -250,7 +306,9 @@ class _ScanTabState extends ConsumerState<ScanTab>
     AppLocalizations l10n,
   ) async {
     try {
-      final bytes = file.bytes ?? (file.path != null ? File(file.path!).readAsBytesSync() : null);
+      final bytes =
+          file.bytes ??
+          (file.path != null ? File(file.path!).readAsBytesSync() : null);
       if (bytes == null) {
         if (mounted) _showMessage(l10n.pdfImportFailed);
         return;
@@ -267,8 +325,10 @@ class _ScanTabState extends ConsumerState<ScanTab>
       }
       if (kDebugMode) {
         final payload = scanned?.barcodeValue ?? scanned?.cardNumber;
-        debugPrint('E2E: pdf barcode '
-            '${payload == null ? "not decoded" : "decoded …${payload.substring(payload.length - 6)}"}');
+        debugPrint(
+          'E2E: pdf barcode '
+          '${payload == null ? "not decoded" : "decoded …${payload.substring(payload.length - 6)}"}',
+        );
       }
 
       final cardNumber = data.cardNumber ?? scanned?.cardNumber;
@@ -277,9 +337,11 @@ class _ScanTabState extends ConsumerState<ScanTab>
         return;
       }
       if (kDebugMode) {
-        debugPrint('E2E: pdf extracted '
-            'card=…${cardNumber.substring(cardNumber.length - 4)} '
-            'pin=${data.pin != null} value=${data.value}');
+        debugPrint(
+          'E2E: pdf extracted '
+          'card=…${cardNumber.substring(cardNumber.length - 4)} '
+          'pin=${data.pin != null} value=${data.value}',
+        );
       }
       final pending = PendingCardImport(
         cardNumber: cardNumber,
@@ -306,9 +368,9 @@ class _ScanTabState extends ConsumerState<ScanTab>
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _openEntrySheet({
@@ -320,24 +382,27 @@ class _ScanTabState extends ConsumerState<ScanTab>
   }) async {
     final (bool saved, bool verified, String? message, int? manualCheckCardId) =
         await showModalBottomSheet<(bool, bool, String?, int?)>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => _CardEntrySheet(
-        presetNumber: presetNumber,
-        presetPin: presetPin,
-        presetBarcodeValue: presetBarcodeValue,
-        detectedValue: detectedValue,
-        barcodeFormat: barcodeFormat,
-      ),
-    ) ?? (false, false, null, null);
+          context: context,
+          isScrollControlled: true,
+          builder: (_) => _CardEntrySheet(
+            presetNumber: presetNumber,
+            presetPin: presetPin,
+            presetBarcodeValue: presetBarcodeValue,
+            detectedValue: detectedValue,
+            barcodeFormat: barcodeFormat,
+          ),
+        ) ??
+        (false, false, null, null);
 
     if (!mounted) return;
     setState(() => _handled = false);
     if (saved) {
       final l10n = AppLocalizations.of(context);
-      _showMessage(verified
-          ? l10n.savedBalanceMsg(message ?? '')
-          : l10n.savedFetchFailedMsg(message ?? l10n.errQueryFailedGeneric));
+      _showMessage(
+        verified
+            ? l10n.savedBalanceMsg(message ?? '')
+            : l10n.savedFetchFailedMsg(message ?? l10n.errQueryFailedGeneric),
+      );
       widget.onCardSaved?.call(verified);
     }
     if (manualCheckCardId != null) {
@@ -424,8 +489,7 @@ class _ScanTabState extends ConsumerState<ScanTab>
                         ),
                       ),
                     ),
-                  if (widget.active)
-                    _ViewfinderOverlay(laser: _ensureLaser()),
+                  if (widget.active) _ViewfinderOverlay(laser: _ensureLaser()),
                 ],
               ),
             ),
@@ -434,8 +498,9 @@ class _ScanTabState extends ConsumerState<ScanTab>
               child: Text(
                 l10n.scanHint,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: Colors.white70),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: Colors.white70,
+                ),
               ),
             ),
           ],
@@ -488,14 +553,18 @@ class _ViewfinderOverlay extends StatelessWidget {
                           child: Container(
                             height: 2.5,
                             decoration: BoxDecoration(
-                              gradient: LinearGradient(colors: [
-                                AppColors.yellow.withValues(alpha: 0),
-                                AppColors.yellow,
-                                AppColors.yellow.withValues(alpha: 0),
-                              ]),
+                              gradient: LinearGradient(
+                                colors: [
+                                  AppColors.yellow.withValues(alpha: 0),
+                                  AppColors.yellow,
+                                  AppColors.yellow.withValues(alpha: 0),
+                                ],
+                              ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: AppColors.yellow.withValues(alpha: 0.6),
+                                  color: AppColors.yellow.withValues(
+                                    alpha: 0.6,
+                                  ),
                                   blurRadius: 12,
                                 ),
                               ],
@@ -517,34 +586,69 @@ class _ViewfinderOverlay extends StatelessWidget {
   List<Widget> _corners() {
     const size = 28.0;
     const thickness = 3.5;
-    BorderSide side = const BorderSide(color: AppColors.yellow, width: thickness);
+    BorderSide side = const BorderSide(
+      color: AppColors.yellow,
+      width: thickness,
+    );
     return [
       Positioned(
         top: 0,
         left: 0,
-        child: _Corner(width: size, height: size, borders: [Border(top: side), Border(left: side)]),
+        child: _Corner(
+          width: size,
+          height: size,
+          borders: [
+            Border(top: side),
+            Border(left: side),
+          ],
+        ),
       ),
       Positioned(
         top: 0,
         right: 0,
-        child: _Corner(width: size, height: size, borders: [Border(top: side), Border(right: side)]),
+        child: _Corner(
+          width: size,
+          height: size,
+          borders: [
+            Border(top: side),
+            Border(right: side),
+          ],
+        ),
       ),
       Positioned(
         bottom: 0,
         left: 0,
-        child: _Corner(width: size, height: size, borders: [Border(bottom: side), Border(left: side)]),
+        child: _Corner(
+          width: size,
+          height: size,
+          borders: [
+            Border(bottom: side),
+            Border(left: side),
+          ],
+        ),
       ),
       Positioned(
         bottom: 0,
         right: 0,
-        child: _Corner(width: size, height: size, borders: [Border(bottom: side), Border(right: side)]),
+        child: _Corner(
+          width: size,
+          height: size,
+          borders: [
+            Border(bottom: side),
+            Border(right: side),
+          ],
+        ),
       ),
     ];
   }
 }
 
 class _Corner extends StatelessWidget {
-  const _Corner({required this.width, required this.height, required this.borders});
+  const _Corner({
+    required this.width,
+    required this.height,
+    required this.borders,
+  });
 
   final double width;
   final double height;
@@ -554,7 +658,11 @@ class _Corner extends StatelessWidget {
   Widget build(BuildContext context) {
     // Merge the two one-sided borders into a single container border.
     final merged = Border.merge(borders[0], borders[1]);
-    return Container(width: width, height: height, decoration: BoxDecoration(border: merged));
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(border: merged),
+    );
   }
 }
 
@@ -571,14 +679,16 @@ class _DashedRectPainter extends CustomPainter {
       ..strokeWidth = 1.5;
     const dash = 5.0;
     const gap = 4.0;
-    Path path = Path()
-      ..addRect(Rect.fromLTWH(0, 0, size.width, size.height));
+    Path path = Path()..addRect(Rect.fromLTWH(0, 0, size.width, size.height));
     final dashed = Path();
     for (final metric in path.computeMetrics()) {
       double distance = 0;
       while (distance < metric.length) {
         final end = (distance + dash).clamp(0, metric.length);
-        dashed.addPath(metric.extractPath(distance, end.toDouble()), Offset.zero);
+        dashed.addPath(
+          metric.extractPath(distance, end.toDouble()),
+          Offset.zero,
+        );
         distance += dash + gap;
       }
     }
@@ -628,8 +738,8 @@ class _ModeChip extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: selected ? AppColors.slate : Colors.white70,
-                        ),
+                      color: selected ? AppColors.slate : Colors.white70,
+                    ),
                   ),
                 ),
               ],
@@ -656,8 +766,11 @@ class _CameraErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.no_photography_outlined,
-                size: 64, color: Colors.white54),
+            const Icon(
+              Icons.no_photography_outlined,
+              size: 64,
+              color: Colors.white54,
+            ),
             const SizedBox(height: 16),
             Text(
               l10n.cameraUnavailable(error.toString()),
@@ -761,8 +874,10 @@ class _CardEntrySheetState extends ConsumerState<_CardEntrySheet> {
       _duplicate = _findDuplicate(number);
       if (_duplicate != null) {
         if (kDebugMode) {
-          debugPrint('E2E: duplicate blocked '
-              'card=…${number.substring(number.length - 4)} (on open)');
+          debugPrint(
+            'E2E: duplicate blocked '
+            'card=…${number.substring(number.length - 4)} (on open)',
+          );
         }
         _phase = _EntryPhase.failed;
         _errorText = _duplicateMessage(_duplicate!);
@@ -772,7 +887,8 @@ class _CardEntrySheetState extends ConsumerState<_CardEntrySheet> {
 
   String _duplicateMessage(GiftCard existing) {
     final l10n = AppLocalizations.of(context);
-    final name = existing.nickname ??
+    final name =
+        existing.nickname ??
         (existing.cardNumber.length <= 4
             ? existing.cardNumber
             : '•••• ${existing.cardNumber.substring(existing.cardNumber.length - 4)}');
@@ -798,8 +914,10 @@ class _CardEntrySheetState extends ConsumerState<_CardEntrySheet> {
     final duplicate = _findDuplicate(number);
     if (duplicate != null) {
       if (kDebugMode) {
-        debugPrint('E2E: duplicate blocked '
-            'card=…${number.substring(number.length - 4)}');
+        debugPrint(
+          'E2E: duplicate blocked '
+          'card=…${number.substring(number.length - 4)}',
+        );
       }
       setState(() {
         _duplicate = duplicate;
@@ -848,12 +966,7 @@ class _CardEntrySheetState extends ConsumerState<_CardEntrySheet> {
         // sheet closes and the card lands in the wallet.
         await Future<void>.delayed(const Duration(milliseconds: 1200));
         if (!mounted) return;
-        await _saveAndClose(
-          verifiedBalance: finalOutcome.result.balance,
-          verifiedStatus: finalOutcome.result.status,
-          verifiedExpiry: finalOutcome.result.expiryDate,
-          fetchError: null,
-        );
+        await _saveAndClose(verified: finalOutcome.result, fetchError: null);
         return;
       }
       setState(() {
@@ -867,18 +980,16 @@ class _CardEntrySheetState extends ConsumerState<_CardEntrySheet> {
       return;
     }
     await _saveAndClose(
-      verifiedBalance: null,
-      verifiedStatus: null,
-      verifiedExpiry: null,
       fetchError: _errorText,
       thenOpenManualCheck: thenOpenManualCheck,
     );
   }
 
+  /// Saves the card. [verified] is the successful answer of the check that
+  /// ran before saving — the card's first query, whose balance becomes its
+  /// fixed initial amount.
   Future<void> _saveAndClose({
-    required double? verifiedBalance,
-    required GiftCardStatus? verifiedStatus,
-    required String? verifiedExpiry,
+    BalanceResult? verified,
     required String? fetchError,
     bool thenOpenManualCheck = false,
   }) async {
@@ -892,16 +1003,8 @@ class _CardEntrySheetState extends ConsumerState<_CardEntrySheet> {
       nickname: nickname.isEmpty ? null : nickname,
       barcodeValue: widget.presetBarcodeValue,
     );
-    final verified = verifiedBalance != null;
-    if (verified) {
-      draft = draft.copyWith(
-        balance: verifiedBalance,
-        initialBalance: verifiedBalance,
-        status: verifiedStatus ?? GiftCardStatus.unbekannt,
-        expiryDate: verifiedExpiry,
-        clearExpiryDate: verifiedExpiry == null,
-        lastRefreshed: now,
-      );
+    if (verified != null) {
+      draft = verified.applyTo(draft, now: now);
     } else if (widget.detectedValue != null) {
       // Unverified PDF import: the printed face value is still a better
       // starting point than an unknown initial amount (progress bars work).
@@ -922,31 +1025,35 @@ class _CardEntrySheetState extends ConsumerState<_CardEntrySheet> {
     if (kDebugMode) {
       debugPrint('E2E: card saved id=$id');
     }
-    if (verified) {
+    final verifiedBalance = verified?.balance;
+    if (verifiedBalance != null) {
       try {
-        await ref.read(transactionDaoProvider).insert(CardTransaction(
-              cardId: id,
-              type: CardTransactionType.activation,
-              amount: verifiedBalance,
-              balanceAfter: verifiedBalance,
-              createdAt: now,
-            ));
+        await ref
+            .read(transactionDaoProvider)
+            .insert(
+              CardTransaction(
+                cardId: id,
+                type: CardTransactionType.activation,
+                amount: verifiedBalance,
+                balanceAfter: verifiedBalance,
+                createdAt: now,
+              ),
+            );
       } on StateError {
         // Crypto session locked mid-save; skip the history row.
       }
     }
     if (widget.barcodeFormat != null) {
-      final saved = (await ref.read(cardDaoProvider).getById(id))!
-          .copyWith(barcodeFormat: widget.barcodeFormat);
+      final saved = (await ref.read(cardDaoProvider).getById(id))!.copyWith(
+        barcodeFormat: widget.barcodeFormat,
+      );
       await ref.read(cardListProvider.notifier).updateCard(saved);
     }
     if (!mounted) return;
     Navigator.of(context).pop((
       true,
-      verified,
-      verified
-          ? verifiedBalance.toStringAsFixed(2)
-          : fetchError,
+      verifiedBalance != null,
+      verifiedBalance != null ? verifiedBalance.toStringAsFixed(2) : fetchError,
       thenOpenManualCheck ? id : null,
     ));
   }
@@ -958,7 +1065,9 @@ class _CardEntrySheetState extends ConsumerState<_CardEntrySheet> {
     final bool manual = widget.presetNumber == null;
 
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: Form(
@@ -995,15 +1104,18 @@ class _CardEntrySheetState extends ConsumerState<_CardEntrySheet> {
                             const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 3),
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
                               decoration: BoxDecoration(
                                 color: AppColors.chipBlue,
                                 borderRadius: AppRadius.pill,
                               ),
                               child: Text(
                                 l10n.manual,
-                                style: theme.textTheme.labelSmall
-                                    ?.copyWith(color: AppColors.blue),
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: AppColors.blue,
+                                ),
                               ),
                             ),
                           ],
@@ -1024,24 +1136,25 @@ class _CardEntrySheetState extends ConsumerState<_CardEntrySheet> {
                   ),
                 ],
               ),
-              if (manual) ...[
-                const SizedBox(height: 16),
-                _CardBackHelper(),
-              ],
+              if (manual) ...[const SizedBox(height: 16), _CardBackHelper()],
               if (widget.detectedValue != null) ...[
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Icon(Icons.picture_as_pdf_outlined,
-                        size: 15, color: AppColors.blue),
+                    Icon(
+                      Icons.picture_as_pdf_outlined,
+                      size: 15,
+                      color: AppColors.blue,
+                    ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         l10n.pdfAmountDetected(
                           '${widget.detectedValue!.toStringAsFixed(2)} CHF',
                         ),
-                        style: theme.textTheme.bodySmall
-                            ?.copyWith(color: AppColors.blue),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColors.blue,
+                        ),
                       ),
                     ),
                   ],
@@ -1063,8 +1176,9 @@ class _CardEntrySheetState extends ConsumerState<_CardEntrySheet> {
                     });
                   }
                 },
-                style: theme.textTheme.headlineSmall
-                    ?.copyWith(letterSpacing: 1.5),
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  letterSpacing: 1.5,
+                ),
                 decoration: InputDecoration(
                   labelText: l10n.cardNumberField,
                   suffixIcon: manual
@@ -1073,21 +1187,22 @@ class _CardEntrySheetState extends ConsumerState<_CardEntrySheet> {
                           tooltip: l10n.quickPaste,
                           onPressed: () async {
                             final data = await Clipboard.getData(
-                                Clipboard.kTextPlain);
+                              Clipboard.kTextPlain,
+                            );
                             final text = data?.text ?? '';
-                            final digits =
-                                text.replaceAll(RegExp(r'\D'), '');
+                            final digits = text.replaceAll(RegExp(r'\D'), '');
                             if (digits.isNotEmpty) {
                               _numberCtrl.text = _groupDigits(digits);
                             }
                           },
                         )
-                      : const Icon(Icons.verified_outlined,
-                          color: AppColors.blue),
+                      : const Icon(
+                          Icons.verified_outlined,
+                          color: AppColors.blue,
+                        ),
                 ),
                 validator: (v) {
-                  final digits =
-                      (v ?? '').replaceAll(RegExp(r'\D'), '');
+                  final digits = (v ?? '').replaceAll(RegExp(r'\D'), '');
                   return RegExp(r'^\d{15,22}$').hasMatch(digits)
                       ? null
                       : l10n.invalidCardNumber;
@@ -1110,8 +1225,7 @@ class _CardEntrySheetState extends ConsumerState<_CardEntrySheet> {
                           : Icons.visibility_off_outlined,
                       size: 20,
                     ),
-                    onPressed: () =>
-                        setState(() => _pinVisible = !_pinVisible),
+                    onPressed: () => setState(() => _pinVisible = !_pinVisible),
                   ),
                 ),
                 validator: (v) =>
@@ -1120,8 +1234,11 @@ class _CardEntrySheetState extends ConsumerState<_CardEntrySheet> {
               const SizedBox(height: 4),
               Row(
                 children: [
-                  Icon(Icons.info_outline,
-                      size: 14, color: AppColors.slateMuted),
+                  Icon(
+                    Icons.info_outline,
+                    size: 14,
+                    color: AppColors.slateMuted,
+                  ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
@@ -1233,13 +1350,15 @@ class _StatusBanner extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           spin
-            ? SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2.5,
-                    color: foreground),
-              )
-            : Icon(icon, color: foreground, size: 24),
+              ? SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: foreground,
+                  ),
+                )
+              : Icon(icon, color: foreground, size: 24),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -1255,8 +1374,9 @@ class _StatusBanner extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     body!,
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: foreground),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: foreground,
+                    ),
                   ),
                 ],
               ],
@@ -1290,14 +1410,12 @@ class _CardBackHelper extends StatelessWidget {
               Expanded(
                 child: Text(
                   l10n.whereToFindCodes,
-                  style: theme.textTheme.labelMedium
-                      ?.copyWith(color: AppColors.blue),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: AppColors.blue,
+                  ),
                 ),
               ),
-              Text(
-                l10n.backOfPhysicalCard,
-                style: theme.textTheme.bodySmall,
-              ),
+              Text(l10n.backOfPhysicalCard, style: theme.textTheme.bodySmall),
             ],
           ),
           const SizedBox(height: 10),
@@ -1313,71 +1431,81 @@ class _CardBackHelper extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                    Expanded(
-                      flex: 3,
-                      child: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.yellow, width: 1.5),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n.cardNumberField,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: AppColors.yellow,
-                              ),
+                      Expanded(
+                        flex: 3,
+                        child: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppColors.yellow,
+                              width: 1.5,
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '9840 •••• •••• 5721',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: Colors.white,
-                                letterSpacing: 1.2,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.cardNumberField,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: AppColors.yellow,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.red, width: 1.5),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n.scratchPinLabel,
-                              style: theme.textTheme.labelSmall
-                                  ?.copyWith(color: AppColors.red),
-                            ),
-                            const SizedBox(height: 4),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: Colors.white24,
-                                borderRadius: AppRadius.pill,
+                              const SizedBox(height: 4),
+                              Text(
+                                '9840 •••• •••• 5721',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: Colors.white,
+                                  letterSpacing: 1.2,
+                                ),
                               ),
-                              child: Text(
-                                '••••',
-                                style: theme.textTheme.titleMedium
-                                    ?.copyWith(color: Colors.white),
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppColors.red,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.scratchPinLabel,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: AppColors.red,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white24,
+                                  borderRadius: AppRadius.pill,
+                                ),
+                                child: Text(
+                                  '••••',
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 12),

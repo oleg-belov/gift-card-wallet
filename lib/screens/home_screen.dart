@@ -27,20 +27,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final l10n = AppLocalizations.of(context);
     final cardId = cardIdOverride ?? ref.read(refreshProvider).currentCardId;
     if (cardId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(l10n.noCardInEdit),
-      ));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.noCardInEdit)));
       return;
     }
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ManualCheckScreen(cardId: cardId),
-      ),
-    );
-    // Resume the paused refresh queue when the manual check is done.
-    if (mounted) {
-      await ref.read(refreshProvider.notifier).resumeAfterManual();
-    }
+    await openManualCheck(context, ref, cardId);
   }
 
   @override
@@ -80,12 +72,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               if (value == 'changePin') showChangePinSheet(context);
             },
           ),
-          if (refresh.phase == RefreshPhase.done &&
-              refresh.errorKey != null)
+          if (refresh.phase == RefreshPhase.done && refresh.errorKey != null)
             IconButton(
               icon: const Icon(Icons.error_outline),
               tooltip: localizedRefreshError(
-                  l10n, refresh.errorKey, refresh.errorDetail),
+                l10n,
+                refresh.errorKey,
+                refresh.errorDetail,
+              ),
               onPressed: () =>
                   ref.read(refreshProvider.notifier).dismissStatus(),
             ),
@@ -114,17 +108,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             child: IndexedStack(
               index: _tab,
               children: [
-                WalletTab(
-                  onScanRequested: () => setState(() => _tab = 1),
-                ),
+                WalletTab(onScanRequested: () => setState(() => _tab = 1)),
                 ScanTab(
                   active: _tab == 1,
                   onCardSaved: (_) => setState(() => _tab = 0),
                 ),
-                BalanceCheckTab(
-                  onOpenManualCheck: _openManualCheck,
-                ),
-                const ProfileTab(),
+                BalanceCheckTab(onOpenManualCheck: _openManualCheck),
+                ProfileTab(visible: _tab == 3),
               ],
             ),
           ),

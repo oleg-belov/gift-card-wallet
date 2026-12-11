@@ -79,9 +79,9 @@ class _LockScreenState extends ConsumerState<LockScreen> {
       _pinController.clear();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$e')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -140,9 +140,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                     const SizedBox(height: 32),
                     TextFormField(
                       controller: _pinController,
-                      decoration: InputDecoration(
-                        labelText: l10n.appPinField,
-                      ),
+                      decoration: InputDecoration(labelText: l10n.appPinField),
                       keyboardType: TextInputType.number,
                       inputFormatters: [
                         FilteringTextInputFormatter.digitsOnly,
@@ -187,16 +185,18 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                       Text(
                         l10n.tooManyAttempts(_remainingCooldown),
                         textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium
-                            ?.copyWith(color: theme.colorScheme.error),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
                       ),
                     ] else if (_failedAttempts > 0) ...[
                       const SizedBox(height: 16),
                       Text(
                         l10n.wrongPin,
                         textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium
-                            ?.copyWith(color: theme.colorScheme.error),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
                       ),
                     ],
                     if (isSetup) ...[
@@ -208,14 +208,17 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(Icons.warning_amber_outlined,
-                                  color: theme.colorScheme.onTertiaryContainer),
+                              Icon(
+                                Icons.warning_amber_outlined,
+                                color: theme.colorScheme.onTertiaryContainer,
+                              ),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Text(
                                   l10n.lockSetupWarning,
                                   style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onTertiaryContainer,
+                                    color:
+                                        theme.colorScheme.onTertiaryContainer,
                                   ),
                                 ),
                               ),
@@ -293,23 +296,23 @@ class _ChangePinSheetState extends ConsumerState<_ChangePinSheet> {
           .changePin(_currentController.text, _newController.text);
       if (mounted) {
         Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.pinChangedMsg)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.pinChangedMsg)));
       }
     } on WrongPinException {
       if (mounted) {
         setState(() => _busy = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.wrongPin)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.wrongPin)));
       }
     } catch (e) {
       if (mounted) {
         setState(() => _busy = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$e')));
       }
     }
   }
@@ -330,9 +333,11 @@ class _ChangePinSheetState extends ConsumerState<_ChangePinSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(l10n.changePinTitle,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineSmall),
+            Text(
+              l10n.changePinTitle,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
             const SizedBox(height: 24),
             TextFormField(
               controller: _currentController,

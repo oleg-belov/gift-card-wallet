@@ -81,9 +81,9 @@ void main() {
       final db = await openCardDatabase(path: dbPath());
       addTearDown(db.close);
 
-      final columns = (await db.rawQuery('PRAGMA table_info(cards)'))
-          .map((row) => row['name'] as String)
-          .toSet();
+      final columns = (await db.rawQuery(
+        'PRAGMA table_info(cards)',
+      )).map((row) => row['name'] as String).toSet();
       expect(columns, contains('barcodeValue'));
       expect(await db.getVersion(), 5);
     });
@@ -99,9 +99,9 @@ void main() {
       expect(rows.first['cardNumber'], '211224627680296028');
       expect(rows.first['initialBalance'], '100.0');
 
-      final columns = (await db.rawQuery('PRAGMA table_info(cards)'))
-          .map((row) => row['name'] as String)
-          .toSet();
+      final columns = (await db.rawQuery(
+        'PRAGMA table_info(cards)',
+      )).map((row) => row['name'] as String).toSet();
       expect(columns, contains('barcodeValue'));
 
       final dao = CardDao(db);
@@ -124,12 +124,14 @@ void main() {
       addTearDown(crypto.lock);
 
       final dao = CardDao(db, crypto: crypto);
-      final id = await dao.insert(GiftCard(
-        id: null,
-        cardNumber: '211224627680296028',
-        pin: '7195',
-        barcodeValue: gs1,
-      ));
+      final id = await dao.insert(
+        GiftCard(
+          id: null,
+          cardNumber: '211224627680296028',
+          pin: '7195',
+          barcodeValue: gs1,
+        ),
+      );
 
       // The raw row holds ciphertext for the sensitive columns.
       final raw = await db.query('cards', where: 'id = ?', whereArgs: [id]);
@@ -142,8 +144,7 @@ void main() {
       expect(card.checkoutBarcode, gs1);
     });
 
-    test('survives a PIN change (re-encryption includes the column)',
-        () async {
+    test('survives a PIN change (re-encryption includes the column)', () async {
       final db = await openCardDatabase(path: dbPath());
       addTearDown(db.close);
 
@@ -154,12 +155,14 @@ void main() {
       addTearDown(crypto.lock);
 
       final dao = CardDao(db, crypto: crypto);
-      final id = await dao.insert(GiftCard(
-        id: null,
-        cardNumber: '211224627680296028',
-        pin: '7195',
-        barcodeValue: gs1,
-      ));
+      final id = await dao.insert(
+        GiftCard(
+          id: null,
+          cardNumber: '211224627680296028',
+          pin: '7195',
+          barcodeValue: gs1,
+        ),
+      );
       // Persist the crypto config — changeCardPin reads it from settings.
       await saveCryptoConfig(db, config);
 
@@ -181,48 +184,55 @@ void main() {
       final config = await crypto.setup('1111');
       await crypto.unlock('1111', config);
       addTearDown(crypto.lock);
-      final container = ProviderContainer(overrides: [
-        databaseProvider.overrideWithValue(db),
-        cryptoProvider.overrideWithValue(crypto),
-      ]);
+      final container = ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          cryptoProvider.overrideWithValue(crypto),
+        ],
+      );
       addTearDown(container.dispose);
       return (container, crypto);
     }
 
-    test('second insert with the same number returns the existing card',
-        () async {
-      final (container, _) = await makeContainer();
+    test(
+      'second insert with the same number returns the existing card',
+      () async {
+        final (container, _) = await makeContainer();
 
-      final notifier = container.read(cardListProvider.notifier);
-      final first = await notifier.addCard(GiftCard.draft(
-        cardNumber: '211224627680296028',
-        pin: '7195',
-        nickname: 'Lidl 100',
-      ));
-      expect(first.isDuplicate, isFalse);
-      expect(first.id, isNotNull);
+        final notifier = container.read(cardListProvider.notifier);
+        final first = await notifier.addCard(
+          GiftCard.draft(
+            cardNumber: '211224627680296028',
+            pin: '7195',
+            nickname: 'Lidl 100',
+          ),
+        );
+        expect(first.isDuplicate, isFalse);
+        expect(first.id, isNotNull);
 
-      final second = await notifier.addCard(GiftCard.draft(
-        cardNumber: '211224627680296028',
-        pin: '7195',
-      ));
-      expect(second.isDuplicate, isTrue);
-      expect(second.id, isNull);
-      expect(second.existing!.nickname, 'Lidl 100');
+        final second = await notifier.addCard(
+          GiftCard.draft(cardNumber: '211224627680296028', pin: '7195'),
+        );
+        expect(second.isDuplicate, isTrue);
+        expect(second.id, isNull);
+        expect(second.existing!.nickname, 'Lidl 100');
 
-      // Still exactly one row in the database.
-      final db = container.read(databaseProvider);
-      expect(await db.query('cards'), hasLength(1));
-    });
+        // Still exactly one row in the database.
+        final db = container.read(databaseProvider);
+        expect(await db.query('cards'), hasLength(1));
+      },
+    );
 
     test('a different card number still inserts normally', () async {
       final (container, _) = await makeContainer();
 
       final notifier = container.read(cardListProvider.notifier);
-      final a = await notifier
-          .addCard(GiftCard.draft(cardNumber: '211224627680296028', pin: '7195'));
-      final b = await notifier
-          .addCard(GiftCard.draft(cardNumber: '9840281900485721', pin: '4920'));
+      final a = await notifier.addCard(
+        GiftCard.draft(cardNumber: '211224627680296028', pin: '7195'),
+      );
+      final b = await notifier.addCard(
+        GiftCard.draft(cardNumber: '9840281900485721', pin: '4920'),
+      );
       expect(a.isDuplicate, isFalse);
       expect(b.isDuplicate, isFalse);
       final db = container.read(databaseProvider);

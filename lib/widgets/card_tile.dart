@@ -9,17 +9,25 @@ import '../utils/app_text.dart';
 /// A single card row in the wallet: white pebble card with an icon avatar,
 /// right-aligned balance, validity chips — and a red urgency strip plus
 /// border when the card expires within 14 days.
+///
+/// Tapping the card opens its details. The chips carry their own actions so
+/// they do what they announce: the validity chips and the edit chip open the
+/// edit sheet, "Show Barcode" opens the barcode itself.
 class CardTile extends StatelessWidget {
   const CardTile({
     super.key,
     required this.card,
     required this.today,
     required this.onOpen,
+    required this.onEdit,
+    required this.onShowBarcode,
   });
 
   final GiftCard card;
   final DateTime today;
   final VoidCallback onOpen;
+  final VoidCallback onEdit;
+  final VoidCallback onShowBarcode;
 
   bool get _isUrgent {
     final days = card.daysUntilExpiry(today);
@@ -34,7 +42,9 @@ class CardTile extends StatelessWidget {
     final title = (card.nickname != null && card.nickname!.isNotEmpty)
         ? card.nickname!
         : _maskedNumber();
-    final balanceColor = card.balance > 0 ? AppColors.slate : AppColors.slateMuted;
+    final balanceColor = card.balance > 0
+        ? AppColors.slate
+        : AppColors.slateMuted;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -108,53 +118,37 @@ class CardTile extends StatelessWidget {
                       runSpacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        _CountdownBadge(card: card, today: today),
+                        // Validity chips edit their subject (the expiry
+                        // date); the status badge is a plain label.
+                        _CountdownBadge(
+                          card: card,
+                          today: today,
+                          onTap: onEdit,
+                        ),
                         _StatusBadge(card: card),
                         if (card.expiryDate != null)
                           _Pill(
                             icon: Icons.event_outlined,
-                            label: l10n.validUntil(DateFormat('dd.MM.yyyy')
-                                .format(DateTime.parse(card.expiryDate!))),
+                            label: l10n.validUntil(
+                              DateFormat(
+                                'dd.MM.yyyy',
+                              ).format(DateTime.parse(card.expiryDate!)),
+                            ),
+                            onTap: onEdit,
                           ),
-                        if (card.isManuallyEdited)
-                          _Pill(
-                            icon: Icons.edit_outlined,
-                            label: l10n.manuallyEdited,
-                          ),
+                        _Pill(
+                          icon: Icons.edit_outlined,
+                          label: card.isManuallyEdited
+                              ? l10n.manuallyEdited
+                              : l10n.editTooltip,
+                          onTap: onEdit,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 12),
-                    SizedBox(
-                      height: 44,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: AppColors.chipBlue,
-                          borderRadius: BorderRadius.circular(22),
-                        ),
-                        child: Row(
-                          children: [
-                            const SizedBox(width: 14),
-                            Icon(
-                              Icons.qr_code_2,
-                              size: 20,
-                              color: AppColors.blue,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                l10n.showBarcode,
-                                style: theme.textTheme.labelLarge
-                                    ?.copyWith(color: AppColors.blue),
-                              ),
-                            ),
-                            const Icon(
-                              Icons.keyboard_arrow_down,
-                              color: AppColors.blue,
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                        ),
-                      ),
+                    _ShowBarcodeRow(
+                      label: l10n.showBarcode,
+                      onTap: onShowBarcode,
                     ),
                   ],
                 ),
@@ -190,15 +184,20 @@ class _UrgencyStrip extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final days = card.daysUntilExpiry(today)!;
-    final date = DateFormat('dd.MM.yyyy').format(DateTime.parse(card.expiryDate!));
+    final date = DateFormat(
+      'dd.MM.yyyy',
+    ).format(DateTime.parse(card.expiryDate!));
 
     return Container(
       color: AppColors.red,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Row(
         children: [
-          const Icon(Icons.warning_amber_rounded,
-              size: 18, color: Colors.white),
+          const Icon(
+            Icons.warning_amber_rounded,
+            size: 18,
+            color: Colors.white,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -271,10 +270,15 @@ class _IconAvatar extends StatelessWidget {
 }
 
 class _CountdownBadge extends StatelessWidget {
-  const _CountdownBadge({required this.card, required this.today});
+  const _CountdownBadge({
+    required this.card,
+    required this.today,
+    required this.onTap,
+  });
 
   final GiftCard card;
   final DateTime today;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -285,19 +289,16 @@ class _CountdownBadge extends StatelessWidget {
     final (Color bg, Color fg, IconData? icon) = card.isExpired(today)
         ? (AppColors.redContainer, Color(0xFFB0000C), null)
         : days == null
-            ? (AppColors.outline, AppColors.slateMuted, null)
-            : days <= 14
-                ? (AppColors.redContainer, Color(0xFFB0000C), null)
-                : days <= 45
-                    ? (AppColors.yellow, AppColors.slate, null)
-                    : (AppColors.chipBlue, AppColors.blue, Icons.event_available);
+        ? (AppColors.outline, AppColors.slateMuted, null)
+        : days <= 14
+        ? (AppColors.redContainer, Color(0xFFB0000C), null)
+        : days <= 45
+        ? (AppColors.yellow, AppColors.slate, null)
+        : (AppColors.chipBlue, AppColors.blue, Icons.event_available);
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: AppRadius.pill,
-      ),
+    return _TapPill(
+      color: bg,
+      onTap: onTap,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -309,8 +310,8 @@ class _CountdownBadge extends StatelessWidget {
             days == null
                 ? l10n.expiryUnknown
                 : card.isExpired(today)
-                    ? l10n.expired
-                    : l10n.expiresInDays(days),
+                ? l10n.expired
+                : l10n.expiresInDays(days),
             style: theme.textTheme.labelSmall?.copyWith(color: fg),
           ),
         ],
@@ -344,20 +345,18 @@ class _StatusBadge extends StatelessWidget {
 }
 
 class _Pill extends StatelessWidget {
-  const _Pill({required this.icon, required this.label});
+  const _Pill({required this.icon, required this.label, required this.onTap});
 
   final IconData icon;
   final String label;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: AppColors.chipBlue,
-        borderRadius: AppRadius.pill,
-      ),
+    return _TapPill(
+      color: AppColors.chipBlue,
+      onTap: onTap,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -368,6 +367,78 @@ class _Pill extends StatelessWidget {
             style: theme.textTheme.labelSmall?.copyWith(color: AppColors.blue),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A chip; with [onTap] it is a tap target of its own inside the card.
+class _TapPill extends StatelessWidget {
+  const _TapPill({required this.color, required this.child, this.onTap});
+
+  final Color color;
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final pill = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(color: color, borderRadius: AppRadius.pill),
+      child: child,
+    );
+    if (onTap == null) return pill;
+    return Material(
+      color: Colors.transparent,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: pill,
+      ),
+    );
+  }
+}
+
+/// The "Show Barcode" action of a card: a tap target of its own, so a tap
+/// opens the barcode instead of falling through to the card's detail page.
+class _ShowBarcodeRow extends StatelessWidget {
+  const _ShowBarcodeRow({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: AppColors.chipBlue,
+      borderRadius: BorderRadius.circular(22),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: onTap,
+        child: SizedBox(
+          height: 44,
+          child: Row(
+            children: [
+              const SizedBox(width: 14),
+              const Icon(Icons.qr_code_2, size: 20, color: AppColors.blue),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: AppColors.blue,
+                  ),
+                ),
+              ),
+              const Icon(Icons.arrow_forward, size: 20, color: AppColors.blue),
+              const SizedBox(width: 14),
+            ],
+          ),
+        ),
       ),
     );
   }

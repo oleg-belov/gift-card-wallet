@@ -5,6 +5,8 @@ import '../l10n/generated/app_localizations.dart';
 import '../models/gift_card.dart';
 import '../state/providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/barcode_sheet.dart';
+import '../widgets/card_edit_sheet.dart';
 import '../widgets/card_tile.dart';
 import '../widgets/hero_balance_card.dart';
 import 'archive_screen.dart';
@@ -35,18 +37,17 @@ class _WalletTabState extends ConsumerState<WalletTab> {
     final today = DateTime.now();
     final l10n = AppLocalizations.of(context);
 
-    final expiringCount =
-        cards.where((c) => _isExpiringSoon(c, today)).length;
+    final expiringCount = cards.where((c) => _isExpiringSoon(c, today)).length;
     final favoritesCount = cards.where((c) => c.isFavorite).length;
     final filtered = _filter == _WalletFilter.all
         ? cards
         : cards
-            .where(
-              (c) => _filter == _WalletFilter.expiring
-                  ? _isExpiringSoon(c, today)
-                  : c.isFavorite,
-            )
-            .toList();
+              .where(
+                (c) => _filter == _WalletFilter.expiring
+                    ? _isExpiringSoon(c, today)
+                    : c.isFavorite,
+              )
+              .toList();
 
     if (ref.watch(cardListProvider).isLoading) {
       return const Center(child: CircularProgressIndicator());
@@ -112,10 +113,12 @@ class _WalletTabState extends ConsumerState<WalletTab> {
                 (card) => CardTile(
                   card: card,
                   today: today,
-                  onOpen: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => CardDetailScreen(cardId: card.id!),
-                    ),
+                  onOpen: () => _openDetails(card),
+                  onEdit: () => showCardEditSheet(context, ref, card),
+                  onShowBarcode: () => showBarcodeSheet(
+                    context,
+                    card,
+                    onOpenDetails: () => _openDetails(card),
                   ),
                 ),
               ),
@@ -133,6 +136,12 @@ class _WalletTabState extends ConsumerState<WalletTab> {
             ),
         ],
       ),
+    );
+  }
+
+  void _openDetails(GiftCard card) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => CardDetailScreen(cardId: card.id!)),
     );
   }
 
@@ -250,8 +259,9 @@ class _ArchivedLinkRow extends StatelessWidget {
               Expanded(
                 child: Text(
                   l10n.viewArchivedRow(count),
-                  style:
-                      theme.textTheme.labelLarge?.copyWith(color: AppColors.blue),
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: AppColors.blue,
+                  ),
                 ),
               ),
               const Icon(Icons.arrow_forward, size: 18, color: AppColors.blue),

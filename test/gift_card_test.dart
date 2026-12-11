@@ -26,7 +26,10 @@ void main() {
   group('GiftCard lifecycle helpers', () {
     test('isExpired compares against the given day', () {
       expect(make(expiry: '2026-11-12').isExpired(today), isTrue);
-      expect(make(expiry: '2026-11-13').isExpired(today), isFalse); // expires today = active
+      expect(
+        make(expiry: '2026-11-13').isExpired(today),
+        isFalse,
+      ); // expires today = active
       expect(make(expiry: '2027-01-01').isExpired(today), isFalse);
       expect(make(expiry: null).isExpired(today), isFalse);
     });
@@ -54,10 +57,7 @@ void main() {
     test('refreshable until expired or confirmed spent', () {
       expect(make().isRefreshable(today), isTrue);
       expect(make(balance: 0).isRefreshable(today), isTrue); // never synced
-      expect(
-        make(balance: 0, lastRefreshed: 1).isRefreshable(today),
-        isFalse,
-      );
+      expect(make(balance: 0, lastRefreshed: 1).isRefreshable(today), isFalse);
       expect(make(expiry: '2020-01-01').isRefreshable(today), isFalse);
       expect(
         make(status: GiftCardStatus.abgelaufen).isRefreshable(today),
@@ -68,10 +68,7 @@ void main() {
     test('active only when not expired and not confirmed spent', () {
       expect(make().isActive(today), isTrue);
       expect(make(balance: 0).isActive(today), isTrue); // never synced
-      expect(
-        make(balance: 0, lastRefreshed: 1).isActive(today),
-        isFalse,
-      );
+      expect(make(balance: 0, lastRefreshed: 1).isActive(today), isFalse);
       expect(make(expiry: '2020-01-01').isActive(today), isFalse);
     });
   });
@@ -141,9 +138,38 @@ void main() {
     test('not cooling down after 2h have passed', () {
       final now = DateTime(2026, 11, 17, 15, 0);
       final old = make(
-        lastRefreshed: now.subtract(const Duration(hours: 2)).millisecondsSinceEpoch,
+        lastRefreshed: now
+            .subtract(const Duration(hours: 2))
+            .millisecondsSinceEpoch,
       );
       expect(old.isRefreshCoolingDown(now), isFalse);
+    });
+  });
+
+  group('initial amount', () {
+    GiftCard withInitial(double? initial) => GiftCard(
+      id: 1,
+      cardNumber: '1234567890',
+      pin: '1234',
+      balance: 10,
+      initialBalance: initial,
+    );
+
+    test('a zero or negative amount counts as unknown', () {
+      // Early versions stored 0.00 for cards that were already spent at
+      // their first query.
+      expect(withInitial(0).initialBalance, isNull);
+      expect(withInitial(-5).initialBalance, isNull);
+      expect(withInitial(0).usageRatio, isNull);
+      expect(withInitial(100).initialBalance, 100);
+      expect(withInitial(100).usageRatio, 0.1);
+    });
+
+    test('a stored 0.00 row reads as unknown', () {
+      final map = make().toDbMap()..['initialBalance'] = 0.0;
+      expect(GiftCard.fromDbMap(map).initialBalance, isNull);
+      map['initialBalance'] = '0.00';
+      expect(GiftCard.fromDbMap(map).initialBalance, isNull);
     });
   });
 

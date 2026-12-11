@@ -52,5 +52,7 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- Package visibility (Android 11+): required to start Lidl Plus. -->
+        <package android:name="com.lidl.eci.lidlplus"/>
     </queries>
 </manifest>

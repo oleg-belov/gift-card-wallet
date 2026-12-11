@@ -24,8 +24,10 @@ void main() {
       expect(code.cardNumber, '211224627680296028');
       expect(code.barcodeValue, '010406753421013490211224627680296028');
 
-      expect(parseScannedCode('01 04067534210134 90 211224627680296028')!
-          .cardNumber, '211224627680296028');
+      expect(
+        parseScannedCode('01 04067534210134 90 211224627680296028')!.cardNumber,
+        '211224627680296028',
+      );
     });
 
     test('rejects GS1 payloads whose card number is too short', () {
@@ -37,8 +39,10 @@ void main() {
       expect(code.cardNumber, '211224627680296028');
       expect(code.barcodeValue, isNull);
 
-      expect(parseScannedCode('9840281900485721')!.cardNumber,
-          '9840281900485721');
+      expect(
+        parseScannedCode('9840281900485721')!.cardNumber,
+        '9840281900485721',
+      );
     });
 
     test('rejects non-card values', () {

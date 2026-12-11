@@ -60,8 +60,11 @@ void main() {
     );
 
     // Raw row: sensitive columns are ciphertext, metadata stays plaintext.
-    final raw = (await db.query('cards', where: 'id = ?', whereArgs: [id]))
-        .single;
+    final raw = (await db.query(
+      'cards',
+      where: 'id = ?',
+      whereArgs: [id],
+    )).single;
     expect(CardCrypto.isEncrypted(raw['cardNumber'] as String), isTrue);
     expect(CardCrypto.isEncrypted(raw['pin'] as String), isTrue);
     expect(CardCrypto.isEncrypted(raw['nickname'] as String), isTrue);
@@ -92,10 +95,10 @@ void main() {
 
     // Never-synced zero-balance cards stay refreshable (existing lifecycle
     // rule), the encrypted store must not change that.
-    expect(
-      (await dao.getRefreshable(today)).map((c) => c.cardNumber),
-      ['AAA', 'BBB'],
-    );
+    expect((await dao.getRefreshable(today)).map((c) => c.cardNumber), [
+      'AAA',
+      'BBB',
+    ]);
   });
 
   test('writes fail while locked, resume after unlock', () async {
@@ -147,11 +150,7 @@ void main() {
 
     // Simulate a foreign/manual write path breaking the invariant: encrypted
     // rows must only ever exist together with a stored config.
-    await db.delete(
-      'settings',
-      where: 'key = ?',
-      whereArgs: [kSaltSettingKey],
-    );
+    await db.delete('settings', where: 'key = ?', whereArgs: [kSaltSettingKey]);
 
     await expectLater(
       enableEncryption(db, crypto, '4321'),
@@ -173,14 +172,16 @@ void main() {
     final dao = CardDao(db);
     await dao.insert(card(number: 'REPIN', pin: '1111', balance: 30));
     // Pre-existing activity log row: must follow the PIN change as well.
-    await TransactionDao(db).insert(CardTransaction(
-      cardId: 1,
-      type: CardTransactionType.spend,
-      amount: -10,
-      balanceAfter: 20,
-      note: 'Kiosk',
-      createdAt: 1731500000000,
-    ));
+    await TransactionDao(db).insert(
+      CardTransaction(
+        cardId: 1,
+        type: CardTransactionType.spend,
+        amount: -10,
+        balanceAfter: 20,
+        note: 'Kiosk',
+        createdAt: 1731500000000,
+      ),
+    );
     final firstConfig = await enableEncryption(db, crypto, '1111');
 
     final newConfig = await changeCardPin(db, crypto, '1111', '2222');
@@ -196,8 +197,10 @@ void main() {
     final rawTxn = (await db.query('transactions')).single;
     expect(CardCrypto.isEncrypted(rawTxn['amount'] as String), isTrue);
     expect(CardCrypto.isEncrypted(rawTxn['note'] as String), isTrue);
-    final txns = await TransactionDao(db, crypto: crypto)
-        .listForCard(all.single.id!);
+    final txns = await TransactionDao(
+      db,
+      crypto: crypto,
+    ).listForCard(all.single.id!);
     expect(txns.single.amount, -10);
     expect(txns.single.balanceAfter, 20);
     expect(txns.single.note, 'Kiosk');
@@ -209,42 +212,43 @@ void main() {
       throwsA(isA<WrongPinException>()),
     );
     await fresh.unlock('2222', newConfig);
-    expect(
-      await CardDao(db, crypto: fresh).getById(all.single.id!),
-      isNotNull,
-    );
+    expect(await CardDao(db, crypto: fresh).getById(all.single.id!), isNotNull);
   });
 
-  test('changeCardPin rejects a wrong current PIN and leaves data intact',
-      () async {
-    final dao = CardDao(db);
-    await dao.insert(card(number: 'SAFE', pin: '1111', balance: 30));
-    await enableEncryption(db, crypto, '1111');
+  test(
+    'changeCardPin rejects a wrong current PIN and leaves data intact',
+    () async {
+      final dao = CardDao(db);
+      await dao.insert(card(number: 'SAFE', pin: '1111', balance: 30));
+      await enableEncryption(db, crypto, '1111');
 
-    await expectLater(
-      changeCardPin(db, crypto, '0000', '2222'),
-      throwsA(isA<WrongPinException>()),
-    );
+      await expectLater(
+        changeCardPin(db, crypto, '0000', '2222'),
+        throwsA(isA<WrongPinException>()),
+      );
 
-    // The verifier still matches the old PIN and data decrypts fine.
-    final config = await readCryptoConfig(db);
-    final fresh = CardCrypto(defaultIterations: 1000);
-    await fresh.unlock('1111', config!);
-    final all = await CardDao(db, crypto: fresh).getAll();
-    expect(all.single.cardNumber, 'SAFE');
-    expect(all.single.balance, 30);
-  });
+      // The verifier still matches the old PIN and data decrypts fine.
+      final config = await readCryptoConfig(db);
+      final fresh = CardCrypto(defaultIterations: 1000);
+      await fresh.unlock('1111', config!);
+      final all = await CardDao(db, crypto: fresh).getAll();
+      expect(all.single.cardNumber, 'SAFE');
+      expect(all.single.balance, 30);
+    },
+  );
 
-  test('schema v2 (REAL balance) migrates to v3 without data loss',
-      () async {
+  test('schema v2 (REAL balance) migrates to v3 without data loss', () async {
     // Build a v1 database by hand in a "databases" directory (the `path`
     // parameter of openCardDatabase is a directory, see join() below),
     // then let openDatabase upgrade it.
     final upgradeDir = '${tmpDir.path}/databases';
     Directory(upgradeDir).createSync();
     final v1Path = p.join(upgradeDir, 'lidl_gift_card.db');
-    final v1 = await openDatabase(v1Path, version: 1, onCreate: (db, _) async {
-      await db.execute('''
+    final v1 = await openDatabase(
+      v1Path,
+      version: 1,
+      onCreate: (db, _) async {
+        await db.execute('''
         CREATE TABLE cards (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           cardNumber TEXT NOT NULL,
@@ -259,13 +263,14 @@ void main() {
           barcodeFormat TEXT
         )
       ''');
-      await db.insert('cards', {
-        'cardNumber': 'LEGACY',
-        'pin': '4321',
-        'balance': 12.5,
-        'isManuallyEdited': 0,
-      });
-    });
+        await db.insert('cards', {
+          'cardNumber': 'LEGACY',
+          'pin': '4321',
+          'balance': 12.5,
+          'isManuallyEdited': 0,
+        });
+      },
+    );
     await v1.close();
 
     final upgraded = await openCardDatabase(path: upgradeDir);

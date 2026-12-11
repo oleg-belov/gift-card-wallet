@@ -311,14 +311,20 @@ abstract class AppLocalizations {
   /// No description provided for @expiryField.
   ///
   /// In en, this message translates to:
-  /// **'Expiry date (YYYY-MM-DD, empty = unknown)'**
+  /// **'Expiry date'**
   String get expiryField;
 
-  /// No description provided for @invalidExpiryFormat.
+  /// No description provided for @clearExpiry.
   ///
   /// In en, this message translates to:
-  /// **'Format: YYYY-MM-DD'**
-  String get invalidExpiryFormat;
+  /// **'Remove expiry date'**
+  String get clearExpiry;
+
+  /// No description provided for @initialBalanceField.
+  ///
+  /// In en, this message translates to:
+  /// **'Initial amount (CHF, empty = unknown)'**
+  String get initialBalanceField;
 
   /// No description provided for @nicknameField.
   ///
@@ -1297,6 +1303,252 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Clear spent cards history?'**
   String get confirmClearTitle;
+
+  /// No description provided for @setInitialAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Add initial amount'**
+  String get setInitialAmount;
+
+  /// No description provided for @initialAmountLookup.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{The initial amount of 1 spent card is unknown. A new online answer may declare Lidl\'s card value — or enter the amount on the card\'s details.} other{The initial amount of {count} spent cards is unknown. A new online answer may declare Lidl\'s card value — or enter the amount on each card\'s details.}}'**
+  String initialAmountLookup(int count);
+
+  /// No description provided for @lookupOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Look up online'**
+  String get lookupOnline;
+
+  /// No description provided for @spendingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Spending'**
+  String get spendingTitle;
+
+  /// No description provided for @spendingWindowCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'Spending · last 12 months'**
+  String get spendingWindowCaption;
+
+  /// No description provided for @monthlyAverageValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Ø {amount} per month'**
+  String monthlyAverageValue(String amount);
+
+  /// No description provided for @spendingPerMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Spending per month'**
+  String get spendingPerMonth;
+
+  /// No description provided for @chartMaxLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'highest month: {amount}'**
+  String chartMaxLabel(String amount);
+
+  /// No description provided for @statTotalSpent.
+  ///
+  /// In en, this message translates to:
+  /// **'Spent'**
+  String get statTotalSpent;
+
+  /// No description provided for @statMonthlyAverage.
+  ///
+  /// In en, this message translates to:
+  /// **'Ø per month'**
+  String get statMonthlyAverage;
+
+  /// No description provided for @purchasesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No purchases} =1{1 purchase} other{{count} purchases}}'**
+  String purchasesCount(int count);
+
+  /// No description provided for @noPurchasesMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'No purchases ({month}).'**
+  String noPurchasesMonth(String month);
+
+  /// No description provided for @recentPurchases.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent purchases'**
+  String get recentPurchases;
+
+  /// No description provided for @statsEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'No purchases recorded yet.'**
+  String get statsEmptyBody;
+
+  /// No description provided for @statsFootnote.
+  ///
+  /// In en, this message translates to:
+  /// **'A purchase is recorded when an online balance check finds a lower balance. Its date is the date of that check, not of the shopping trip.'**
+  String get statsFootnote;
+
+  /// No description provided for @lidlPlusSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Lidl Plus'**
+  String get lidlPlusSection;
+
+  /// No description provided for @openLidlPlus.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Lidl Plus'**
+  String get openLidlPlus;
+
+  /// No description provided for @lidlPlusSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Coupons, receipts and your Lidl Plus card'**
+  String get lidlPlusSubtitle;
+
+  /// No description provided for @lidlPlusNotInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'Lidl Plus is not installed.'**
+  String get lidlPlusNotInstalled;
+
+  /// No description provided for @shareSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer'**
+  String get shareSection;
+
+  /// No description provided for @shareCards.
+  ///
+  /// In en, this message translates to:
+  /// **'Share cards'**
+  String get shareCards;
+
+  /// No description provided for @shareCardsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Show a code that another phone scans with this app'**
+  String get shareCardsSubtitle;
+
+  /// No description provided for @shareCardTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Share card'**
+  String get shareCardTooltip;
+
+  /// No description provided for @shareNoCards.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no cards to share yet.'**
+  String get shareNoCards;
+
+  /// No description provided for @shareCardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share this card'**
+  String get shareCardTitle;
+
+  /// No description provided for @shareCardsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Share 1 card} other{Share {count} cards}}'**
+  String shareCardsTitle(int count);
+
+  /// No description provided for @shareCodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'On the other phone, open the app and scan this code in the {tab} tab.'**
+  String shareCodeHint(String tab);
+
+  /// No description provided for @shareCodeWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'The code contains the card numbers and PINs. Show it only to the person you are sharing with.'**
+  String get shareCodeWarning;
+
+  /// No description provided for @shareCodePage.
+  ///
+  /// In en, this message translates to:
+  /// **'Code {current} of {total}'**
+  String shareCodePage(int current, int total);
+
+  /// No description provided for @shareCodeNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next code'**
+  String get shareCodeNext;
+
+  /// No description provided for @shareCodeDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get shareCodeDone;
+
+  /// No description provided for @shareCodeInvalidCard.
+  ///
+  /// In en, this message translates to:
+  /// **'A card has incomplete data and cannot be shared.'**
+  String get shareCodeInvalidCard;
+
+  /// No description provided for @shareCodeUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This is not a code from this app, or it was made by a newer app version.'**
+  String get shareCodeUnsupported;
+
+  /// No description provided for @shareImportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Add this card?} other{Add {count} cards?}}'**
+  String shareImportTitle(int count);
+
+  /// No description provided for @shareImportDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Already in your wallet'**
+  String get shareImportDuplicate;
+
+  /// No description provided for @shareImportClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get shareImportClose;
+
+  /// No description provided for @shareImportBalanceUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance not fetched yet'**
+  String get shareImportBalanceUnknown;
+
+  /// No description provided for @shareImportAllKnown.
+  ///
+  /// In en, this message translates to:
+  /// **'These cards are already in your wallet.'**
+  String get shareImportAllKnown;
+
+  /// No description provided for @shareImportAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Add card} other{Add {count} cards}}'**
+  String shareImportAdd(int count);
+
+  /// No description provided for @shareImportedMsg.
+  ///
+  /// In en, this message translates to:
+  /// **'{added, plural, =1{1 card added} other{{added} cards added}}'**
+  String shareImportedMsg(int added);
+
+  /// No description provided for @shareImportSkippedMsg.
+  ///
+  /// In en, this message translates to:
+  /// **'{skipped, plural, =1{1 was already in your wallet} other{{skipped} were already in your wallet}}'**
+  String shareImportSkippedMsg(int skipped);
 }
 
 class _AppLocalizationsDelegate

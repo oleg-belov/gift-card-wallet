@@ -6,14 +6,14 @@ import 'package:http/testing.dart';
 import 'package:lidl_gift_card/services/gifty_api_client.dart';
 
 void main() {
-  const token =
-      '8b704a4bb22d5b92b2243c540349246f.avjOBAa2U+4uE/lNAQwqhw=.AgAA';
+  const token = '8b704a4bb22d5b92b2243c540349246f.avjOBAa2U+4uE/lNAQwqhw=.AgAA';
 
   http.Request? capturedRequest;
   late Uri capturedUrl;
 
   GiftyApiClient clientWith(
-      Future<http.Response> Function(http.Request) handler) {
+    Future<http.Response> Function(http.Request) handler,
+  ) {
     return GiftyApiClient(
       client: MockClient((request) async {
         capturedRequest = request;

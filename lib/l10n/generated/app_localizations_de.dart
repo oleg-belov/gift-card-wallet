@@ -136,10 +136,13 @@ class AppLocalizationsDe extends AppLocalizations {
   String get invalidAmount => 'Ungültiger Betrag';
 
   @override
-  String get expiryField => 'Gültigkeitsdatum (JJJJ-MM-TT, leer = unbekannt)';
+  String get expiryField => 'Gültigkeitsdatum';
 
   @override
-  String get invalidExpiryFormat => 'Format: JJJJ-MM-TT';
+  String get clearExpiry => 'Gültigkeitsdatum entfernen';
+
+  @override
+  String get initialBalanceField => 'Anfangsbetrag (CHF, leer = unbekannt)';
 
   @override
   String get nicknameField => 'Notiz / Spitzname';
@@ -705,4 +708,201 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get confirmClearTitle => 'Verbrauchte Karten löschen?';
+
+  @override
+  String get setInitialAmount => 'Anfangsbetrag angeben';
+
+  @override
+  String initialAmountLookup(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Der Anfangsbetrag von $count verbrauchten Karten ist unbekannt. Eine neue Online-Antwort kann den Kartenwert von Lidl enthalten – oder trage den Betrag in den Kartendetails ein.',
+      one:
+          'Der Anfangsbetrag von 1 verbrauchten Karte ist unbekannt. Eine neue Online-Antwort kann den Kartenwert von Lidl enthalten – oder trage den Betrag in den Kartendetails ein.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get lookupOnline => 'Online nachfragen';
+
+  @override
+  String get spendingTitle => 'Ausgaben';
+
+  @override
+  String get spendingWindowCaption => 'Ausgaben · letzte 12 Monate';
+
+  @override
+  String monthlyAverageValue(String amount) {
+    return 'Ø $amount pro Monat';
+  }
+
+  @override
+  String get spendingPerMonth => 'Ausgaben pro Monat';
+
+  @override
+  String chartMaxLabel(String amount) {
+    return 'stärkster Monat: $amount';
+  }
+
+  @override
+  String get statTotalSpent => 'Ausgegeben';
+
+  @override
+  String get statMonthlyAverage => 'Ø pro Monat';
+
+  @override
+  String purchasesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Einkäufe',
+      one: '1 Einkauf',
+      zero: 'Keine Einkäufe',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String noPurchasesMonth(String month) {
+    return 'Keine Einkäufe ($month).';
+  }
+
+  @override
+  String get recentPurchases => 'Letzte Einkäufe';
+
+  @override
+  String get statsEmptyBody => 'Noch keine Einkäufe erfasst.';
+
+  @override
+  String get statsFootnote =>
+      'Ein Einkauf wird erfasst, wenn eine Online-Guthabenabfrage ein niedrigeres Guthaben meldet. Das Datum ist das Datum dieser Abfrage, nicht das des Einkaufs.';
+
+  @override
+  String get lidlPlusSection => 'Lidl Plus';
+
+  @override
+  String get openLidlPlus => 'Lidl Plus öffnen';
+
+  @override
+  String get lidlPlusSubtitle => 'Coupons, Belege und deine Lidl-Plus-Karte';
+
+  @override
+  String get lidlPlusNotInstalled => 'Lidl Plus ist nicht installiert.';
+
+  @override
+  String get shareSection => 'Übertragen';
+
+  @override
+  String get shareCards => 'Karten teilen';
+
+  @override
+  String get shareCardsSubtitle =>
+      'Zeigt einen Code, den ein anderes Telefon mit dieser App scannt';
+
+  @override
+  String get shareCardTooltip => 'Karte teilen';
+
+  @override
+  String get shareNoCards => 'Es gibt noch keine Karten zum Teilen.';
+
+  @override
+  String get shareCardTitle => 'Diese Karte teilen';
+
+  @override
+  String shareCardsTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Karten teilen',
+      one: '1 Karte teilen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String shareCodeHint(String tab) {
+    return 'Öffne die App auf dem anderen Telefon und scanne den Code im Tab „$tab“.';
+  }
+
+  @override
+  String get shareCodeWarning =>
+      'Der Code enthält die Kartennummern und PINs. Zeige ihn nur der Person, mit der du die Karten teilst.';
+
+  @override
+  String shareCodePage(int current, int total) {
+    return 'Code $current von $total';
+  }
+
+  @override
+  String get shareCodeNext => 'Nächster Code';
+
+  @override
+  String get shareCodeDone => 'Fertig';
+
+  @override
+  String get shareCodeInvalidCard =>
+      'Eine Karte hat unvollständige Daten und kann nicht geteilt werden.';
+
+  @override
+  String get shareCodeUnsupported =>
+      'Dieser Code stammt nicht aus dieser App oder wurde von einer neueren App-Version erstellt.';
+
+  @override
+  String shareImportTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Karten hinzufügen?',
+      one: 'Diese Karte hinzufügen?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get shareImportDuplicate => 'Schon in deiner Wallet';
+
+  @override
+  String get shareImportClose => 'Schließen';
+
+  @override
+  String get shareImportBalanceUnknown => 'Guthaben noch nicht abgefragt';
+
+  @override
+  String get shareImportAllKnown => 'Diese Karten sind schon in deiner Wallet.';
+
+  @override
+  String shareImportAdd(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Karten hinzufügen',
+      one: 'Karte hinzufügen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String shareImportedMsg(int added) {
+    String _temp0 = intl.Intl.pluralLogic(
+      added,
+      locale: localeName,
+      other: '$added Karten hinzugefügt',
+      one: '1 Karte hinzugefügt',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String shareImportSkippedMsg(int skipped) {
+    String _temp0 = intl.Intl.pluralLogic(
+      skipped,
+      locale: localeName,
+      other: '$skipped waren schon in deiner Wallet',
+      one: '1 war schon in deiner Wallet',
+    );
+    return '$_temp0';
+  }
 }

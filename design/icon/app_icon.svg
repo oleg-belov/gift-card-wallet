@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- App icon, legacy (pre-Android 8) variant: full artwork on a blue tile.
+       The adaptive foreground lives in app_icon_foreground.svg.
+       Rasterize to assets/icon/*.png with a TRANSPARENT background (e.g. a
+       browser screenshot with "omit background"): macOS qlmanage paints an
+       opaque white canvas, which turns the adaptive icon into a white tile. -->
+  <rect width="1024" height="1024" rx="216" fill="#0050AA"/>
+  <!-- Gift card: white body, yellow stripe, red ribbon and bow. -->
+  <defs>
+    <clipPath id="card">
+      <rect x="262" y="360" width="500" height="330" rx="48"/>
+    </clipPath>
+  </defs>
+  <rect x="262" y="360" width="500" height="330" rx="48" fill="#FFFFFF"/>
+  <g clip-path="url(#card)">
+    <rect x="262" y="360" width="500" height="112" fill="#FFF000"/>
+    <rect x="486" y="360" width="52" height="330" fill="#E30613"/>
+  </g>
+  <circle cx="460" cy="350" r="40" fill="#E30613"/>
+  <circle cx="564" cy="350" r="40" fill="#E30613"/>
+  <circle cx="512" cy="362" r="28" fill="#E30613"/>
+</svg>

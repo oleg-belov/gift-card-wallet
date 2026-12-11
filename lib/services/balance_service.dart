@@ -60,8 +60,7 @@ const List<BalanceCheckSource> kBalanceCheckSources = [
 
 /// The JSON API the balance form posts to (captured live, November 2026):
 /// `{"cardNumber","pinNumber","country","locale","frcCaptchaToken"}`.
-const String kGiftyApiUrl =
-    'https://www.lidl.ch/explore/giftyBalanceV2/gifty';
+const String kGiftyApiUrl = 'https://www.lidl.ch/explore/giftyBalanceV2/gifty';
 
 /// Android WebView user agents carry a "; wv" marker that bot filters
 /// (Lidl's edge is served by Myra) use to block the balance API — the POST
@@ -261,8 +260,7 @@ const bool kDirectApiEnabled = true;
 /// `flutter build apk --debug --dart-define=E2E_FORCE_FIRST_ATTEMPT_FAIL=true`
 /// Always false in release builds (the kDebugMode gate).
 const bool kDebugForceFirstAttemptFail =
-    kDebugMode &&
-    bool.fromEnvironment('E2E_FORCE_FIRST_ATTEMPT_FAIL');
+    kDebugMode && bool.fromEnvironment('E2E_FORCE_FIRST_ATTEMPT_FAIL');
 
 /// Outcome of a single card check.
 class RefreshOutcome {
@@ -302,10 +300,15 @@ const String kReadCaptchaScript = '''
 class BalanceService {
   HeadlessInAppWebView? _headless;
   InAppWebViewController? _controller;
+  bool _hasRequestedPage = false;
   int _token = 0; // incremented to cancel in-flight polling loops
+  int? _activeCheck;
+  ({Future<bool> loading, DateTime startedAt})? _preparedPage;
   GiftyApiClient? _apiClient;
 
   static const _pageLoadTimeout = Duration(seconds: 12);
+  static const _loadRequestTimeout = Duration(seconds: 10);
+  static const _preparedPageLifetime = Duration(minutes: 1);
   // FriendlyCaptcha's proof-of-work difficulty varies per challenge —
   // measured on an emulator: ~5 s in one run, >30 s in another.
   static const _captchaWaitTimeout = Duration(seconds: 25);
@@ -313,7 +316,7 @@ class BalanceService {
   static const _pollInterval = Duration(milliseconds: 500);
   static const _stallNotifyAfter = Duration(seconds: 5);
 
-  /// Hard overall budget for one checkCard call across all ladder attempts.
+  /// Overall budget for one checkCard call across all attempts.
   /// Keeps the UI from hanging on a slow edge: the pre-warmed fast path
   /// finishes in well under this, a cold path typically lands ~25 s, and
   /// anything past the deadline surfaces as a failure with the manual
@@ -346,47 +349,94 @@ class BalanceService {
     _controller = headless.webViewController;
   }
 
-  bool _prewarmed = false;
-  int _prewarmGen = 0;
-
-  /// Loads the primary balance page ahead of time so its form is rendered
-  /// and FriendlyCaptcha has already solved itself by the time the user
-  /// taps "Check Balance" — the query then needs no page-load/PoW wait.
-  /// Fire-and-forget; safe to call repeatedly (runs once per session, and
-  /// a checkCard resets the flag so later checks re-warm after use).
+  /// Starts loading an unused page so its form and CAPTCHA can get ready
+  /// before the next check. The check takes ownership of that navigation.
   Future<void> prewarm() async {
-    if (_prewarmed) return;
-    _prewarmed = true;
-    final gen = ++_prewarmGen;
+    final previous = _preparedPage;
+    final now = DateTime.now();
+    if (_activeCheck != null ||
+        (previous != null &&
+            now.difference(previous.startedAt) < _preparedPageLifetime)) {
+      return;
+    }
+    late final Future<bool> loading;
+    bool wasReplaced() => !identical(_preparedPage?.loading, loading);
+    loading = _preparePage(previous?.loading, wasReplaced);
+    _preparedPage = (loading: loading, startedAt: now);
+    if (!await loading && !wasReplaced()) _preparedPage = null;
+  }
+
+  Future<bool> _preparePage(
+    Future<bool>? previousLoad,
+    bool Function() wasReplaced,
+  ) async {
     try {
+      await previousLoad;
+      if (wasReplaced()) return false;
       await ensureStarted();
       final controller = _controller;
-      if (controller == null) {
-        _prewarmed = false;
-        return;
-      }
-      await controller.loadUrl(
-        urlRequest: URLRequest(url: WebUri(kPrimarySource.url)),
+      if (controller == null || wasReplaced()) return false;
+      return await _openPage(
+        controller,
+        kPrimarySource,
+        isCancelled: wasReplaced,
       );
-      // Wait until the form + captcha are ready, then keep the page parked.
-      await _poll(
-        timeout: _pageLoadTimeout + _captchaWaitTimeout,
-        isCancelled: () => gen != _prewarmGen,
-        probe: () async => _isFormReady(controller, kPrimarySource),
-      );
-      if (kDebugMode) {
-        debugPrint('E2E: prewarm done');
-      }
     } catch (_) {
-      _prewarmed = false;
+      return false;
     }
+  }
+
+  Future<bool> _openPage(
+    InAppWebViewController controller,
+    BalanceCheckSource source, {
+    required bool Function() isCancelled,
+  }) async {
+    if (isCancelled()) return false;
+    final hadPage = _hasRequestedPage;
+    if (hadPage) {
+      // loadUrl can return while the previous card's document is still
+      // visible. Mark it before navigation and wait for the mark to go away.
+      final marked = await _runJs(controller, '''
+(function() { window.__lidlPreviousPage = true; return 'marked'; })();
+''');
+      if (_asString(marked) != 'marked') {
+        throw StateError('Could not mark the previous balance page');
+      }
+    }
+    if (isCancelled()) return false;
+    await controller
+        .loadUrl(
+          urlRequest: URLRequest(
+            url: WebUri(source.url),
+            headers: source.referer != null
+                ? {'Referer': source.referer!}
+                : null,
+          ),
+        )
+        .timeout(_loadRequestTimeout);
+    _hasRequestedPage = true;
+    if (!hadPage) return !isCancelled();
+    final fresh = await _poll<bool>(
+      timeout: _pageLoadTimeout,
+      isCancelled: isCancelled,
+      probe: () async {
+        final result = await _runJs(
+          controller,
+          '(function() { return window.__lidlPreviousPage !== true; })();',
+        );
+        return _asString(result) == 'true' ? true : null;
+      },
+    );
+    return fresh == true && !isCancelled();
   }
 
   Future<void> dispose() async {
     _token++;
+    _preparedPage = null;
     await _headless?.dispose();
     _headless = null;
     _controller = null;
+    _hasRequestedPage = false;
   }
 
   /// Runs one card through all sources until a parseable result appears.
@@ -395,11 +445,42 @@ class BalanceService {
     required String pin,
     void Function()? onStalled,
   }) async {
-    _prewarmed = false; // this check consumes the parked page's token
     final myToken = ++_token;
+    _activeCheck = myToken;
+    try {
+      return await _checkCard(cardNumber, pin, onStalled, myToken);
+    } finally {
+      if (_activeCheck == myToken) _activeCheck = null;
+    }
+  }
+
+  Future<RefreshOutcome> _checkCard(
+    String cardNumber,
+    String pin,
+    void Function()? onStalled,
+    int myToken,
+  ) async {
     final deadline = DateTime.now().add(_checkDeadline);
     bool deadlineHit() => DateTime.now().isAfter(deadline);
     bool stalledNotified = false;
+
+    final prepared = _preparedPage;
+    final usePreparedPage =
+        prepared != null &&
+        await prepared.loading.timeout(
+          _checkDeadline,
+          onTimeout: () => false,
+        ) &&
+        DateTime.now().difference(prepared.startedAt) < _preparedPageLifetime;
+    if (myToken != _token) {
+      return RefreshOutcome(
+        result: BalanceResult(raw: 'cancelled'),
+        errorKey: RefreshErrors.cancelled,
+      );
+    }
+    // Each prepared page is available for one check. After that, the next
+    // check needs a new document and its own CAPTCHA.
+    _preparedPage = null;
 
     String? lastErrorKey;
     String? lastErrorDetail;
@@ -415,8 +496,7 @@ class BalanceService {
 
     for (final source in kBalanceCheckSources) {
       // The primary source gets a 3-attempt ladder. FriendlyCaptcha tokens
-      // are SINGLE-USE, so every attempt needs its own page reload (fresh
-      // token):
+      // are single-use, so each attempt needs a separate document:
       //   1-2: in-page submit (the proven transport),
       //   3:   direct Cronet POST — Chrome-grade TLS for when the edge is
       //        tough on WebView clients. Direct-only: a challenged Cronet
@@ -428,8 +508,10 @@ class BalanceService {
           // Budget spent — surface a failure instead of hanging.
           if (deadlineHit()) {
             if (kDebugMode) {
-              debugPrint('CHECK RESULT ${source.label}: '
-                  'key=noResult detail=(deadline hit)');
+              debugPrint(
+                'CHECK RESULT ${source.label}: '
+                'key=noResult detail=(deadline hit)',
+              );
             }
             return RefreshOutcome(
               result: BalanceResult(raw: 'timeout'),
@@ -442,8 +524,10 @@ class BalanceService {
           await Future<void>.delayed(Duration(seconds: 4 * (attempt - 1)));
           if (myToken != _token || deadlineHit()) {
             if (kDebugMode) {
-              debugPrint('CHECK RESULT ${source.label}: '
-                  'key=noResult detail=(deadline hit during backoff)');
+              debugPrint(
+                'CHECK RESULT ${source.label}: '
+                'key=noResult detail=(deadline hit during backoff)',
+              );
             }
             return RefreshOutcome(
               result: BalanceResult(raw: 'timeout'),
@@ -453,60 +537,21 @@ class BalanceService {
             );
           }
         }
-        try {
-          await controller
-              .loadUrl(
-                urlRequest: URLRequest(
-                  url: WebUri(source.url),
-                  headers: source.referer != null
-                      ? {'Referer': source.referer!}
-                      : null,
-                ),
-              )
-              .timeout(
-                const Duration(seconds: 10),
-                onTimeout: () => false,
-              );
-        } catch (e) {
-          lastErrorKey = RefreshErrors.loadFailed;
-          lastErrorDetail = '${source.label} ($e)';
-          continue;
-        }
-
-        // Retries must wait for the reload to actually take over: the
-        // ready-probe below would otherwise pass instantly on the stale
-        // page (its captcha input may still hold the consumed token, and
-        // the widget can re-solve there). JS globals do not survive
-        // navigation — stamp the old document and wait for the stamp to
-        // disappear.
-        if (attempt > 1) {
+        if (!(usePreparedPage && source == kPrimarySource && attempt == 1)) {
           try {
-            await controller.evaluateJavascript(
-              source: 'window.__lidlGen = $attempt;',
+            final navigated = await _openPage(
+              controller,
+              source,
+              isCancelled: () => myToken != _token || deadlineHit(),
             );
-          } catch (_) {
-            // Mid-navigation; the poll below handles it.
-          }
-          final navigated = await _poll(
-            timeout: _pageLoadTimeout,
-            isCancelled: () => myToken != _token || deadlineHit(),
-            probe: () async {
-              final raw = await _runJs(controller, '''
-(function() {
-  return JSON.stringify({
-    gen: (window.__lidlGen === undefined) ? "" : String(window.__lidlGen)
-  });
-})();
-''');
-              final map = _asJsonMap(raw);
-              if (map == null) return null;
-              // Empty gen = the stamp is gone = a new document is in charge.
-              return (map['gen'] as String?)?.isEmpty == true ? true : null;
-            },
-          );
-          if (navigated != true) {
-            lastErrorKey = RefreshErrors.formNotReady;
-            lastErrorDetail = '${source.label} (reload)';
+            if (!navigated) {
+              lastErrorKey = RefreshErrors.formNotReady;
+              lastErrorDetail = '${source.label} (reload)';
+              continue;
+            }
+          } catch (e) {
+            lastErrorKey = RefreshErrors.loadFailed;
+            lastErrorDetail = '${source.label} ($e)';
             continue;
           }
         }
@@ -537,8 +582,10 @@ class BalanceService {
           lastErrorKey = RefreshErrors.formNotReady;
           lastErrorDetail = source.label;
           if (kDebugMode) {
-            debugPrint('CHECK RESULT ${source.label}: '
-                'key=formNotReady detail=(form never rendered)');
+            debugPrint(
+              'CHECK RESULT ${source.label}: '
+              'key=formNotReady detail=(form never rendered)',
+            );
           }
           continue;
         }
@@ -551,8 +598,9 @@ class BalanceService {
         if (kDirectApiEnabled &&
             source.fillScript != null &&
             attempt == attempts) {
-          final captcha =
-              _asJsonMap(await _runJs(controller, kReadCaptchaScript));
+          final captcha = _asJsonMap(
+            await _runJs(controller, kReadCaptchaScript),
+          );
           final captchaToken = captcha?['token'] as String? ?? '';
           if (captchaToken.length > 10) {
             final direct = await _tryDirectApi(
@@ -606,9 +654,11 @@ class BalanceService {
           }
           if (kDebugMode) {
             final raw = result.result.raw;
-            debugPrint('CHECK RESULT ${source.label}: key=${result.errorKey} '
-                'detail=${result.errorDetail} '
-                'raw=${raw.length > 400 ? raw.substring(0, 400) : raw}');
+            debugPrint(
+              'CHECK RESULT ${source.label}: key=${result.errorKey} '
+              'detail=${result.errorDetail} '
+              'raw=${raw.length > 400 ? raw.substring(0, 400) : raw}',
+            );
           }
           return result;
         }
@@ -641,16 +691,19 @@ class BalanceService {
   return JSON.stringify({
     form: !!form,
     captchaSolved: !!(frc && frc.value && frc.value.length > 10),
-    inputCount: inputs
+    inputCount: inputs,
+    previousPage: window.__lidlPreviousPage === true
   });
 })();
 ''');
     final map = _asJsonMap(raw);
     if (kDebugMode) debugPrint('PROBE ${source.label}: $map');
-    if (map == null) return null;
+    if (map == null || map['previousPage'] == true) return null;
     if (source.fillScript != null) {
       // Primary source: form rendered AND FriendlyCaptcha proof-of-work done.
-      return (map['form'] == true && map['captchaSolved'] == true) ? true : null;
+      return (map['form'] == true && map['captchaSolved'] == true)
+          ? true
+          : null;
     }
     // Fallback source: any usable inputs on the page.
     return ((map['inputCount'] as int? ?? 0) > 0) ? true : null;
@@ -683,9 +736,11 @@ class BalanceService {
           previousText = pageText;
           final parsed = BalanceParser.extractFromPageText(pageText);
           if (kDebugMode) {
-            debugPrint('E2E: probe page='
-                '${pageText.length > 150 ? pageText.substring(0, 150) : pageText} '
-                '→ balance=${parsed.balance} status=${parsed.status}');
+            debugPrint(
+              'E2E: probe page='
+              '${pageText.length > 150 ? pageText.substring(0, 150) : pageText} '
+              '→ balance=${parsed.balance} status=${parsed.status}',
+            );
           }
           if (parsed.isSuccess) pageCandidate = parsed;
         }
@@ -697,8 +752,10 @@ class BalanceService {
         );
         final hookPayload = _asString(hookRaw);
         if (kDebugMode && hookPayload != null && hookPayload.isNotEmpty) {
-          debugPrint('E2E: hook payload='
-              '${hookPayload.length > 200 ? hookPayload.substring(0, 200) : hookPayload}');
+          debugPrint(
+            'E2E: hook payload='
+            '${hookPayload.length > 200 ? hookPayload.substring(0, 200) : hookPayload}',
+          );
           final requestRaw = await _runJs(
             controller,
             '(function(){ return window.__lidlGiftRequest ? String(window.__lidlGiftRequest) : ""; })();',
@@ -706,8 +763,10 @@ class BalanceService {
           final requestBody = _asString(requestRaw) ?? '';
           if (requestBody.isNotEmpty) {
             // Show what the form actually submitted (token truncated).
-            debugPrint('E2E: hook request='
-                '${requestBody.length > 220 ? requestBody.substring(0, 220) : requestBody}');
+            debugPrint(
+              'E2E: hook request='
+              '${requestBody.length > 220 ? requestBody.substring(0, 220) : requestBody}',
+            );
           }
         }
         if (hookPayload != null && hookPayload.isNotEmpty) {
@@ -720,8 +779,10 @@ class BalanceService {
               hookPayload.contains('frcCAPTCHA verification failed')) {
             fcResubmitted = true;
             if (kDebugMode) {
-              debugPrint('E2E: fc token rejected — waiting for solve, '
-                  'then resubmitting');
+              debugPrint(
+                'E2E: fc token rejected — waiting for solve, '
+                'then resubmitting',
+              );
             }
             await _poll(
               timeout: _captchaWaitTimeout,
@@ -754,8 +815,10 @@ class BalanceService {
               if ((apiBalance / 100 - pageBalance).abs() < 0.005) {
                 outcome.result.balance = pageBalance;
                 if (kDebugMode) {
-                  debugPrint('E2E: minor-unit fix api=$apiBalance '
-                      '→ page=$pageBalance');
+                  debugPrint(
+                    'E2E: minor-unit fix api=$apiBalance '
+                    '→ page=$pageBalance',
+                  );
                 }
               }
               return outcome;
@@ -811,8 +874,10 @@ class BalanceService {
     );
     if (kDebugMode) {
       final raw = jsonEncode(body);
-      debugPrint('E2E: direct api body='
-          '${raw.length > 300 ? raw.substring(0, 300) : raw}');
+      debugPrint(
+        'E2E: direct api body='
+        '${raw.length > 300 ? raw.substring(0, 300) : raw}',
+      );
     }
     if (body == null) return null;
     final payload = jsonEncode(body);
@@ -822,9 +887,11 @@ class BalanceService {
       // Same "CHECK RESULT" prefix as the in-page path — the smoke suite
       // waits for this marker regardless of which path delivered the answer.
       final raw = jsonEncode(outcome.result.raw);
-      debugPrint('CHECK RESULT direct-cronet: key=${outcome.errorKey} '
-          'detail=${outcome.errorDetail} '
-          'raw=${raw.length > 400 ? raw.substring(0, 400) : raw}');
+      debugPrint(
+        'CHECK RESULT direct-cronet: key=${outcome.errorKey} '
+        'detail=${outcome.errorDetail} '
+        'raw=${raw.length > 400 ? raw.substring(0, 400) : raw}',
+      );
     }
     return RefreshOutcome(
       result: outcome.result,
@@ -866,10 +933,9 @@ class BalanceService {
       // A wedged webview can hang evaluateJavascript forever — the check
       // deadline only bounds the poll loop, not a hanging probe. Bound
       // every single JS call.
-      return await controller.evaluateJavascript(source: source).timeout(
-            const Duration(seconds: 8),
-            onTimeout: () => 'js-timeout',
-          );
+      return await controller
+          .evaluateJavascript(source: source)
+          .timeout(const Duration(seconds: 8), onTimeout: () => 'js-timeout');
     } catch (e) {
       return 'js-error: $e';
     }

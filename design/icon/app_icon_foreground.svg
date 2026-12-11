@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Adaptive icon foreground (Android 8+): the gift card alone, sized to
+     the 66% safe zone the launcher may mask; the background is the brand
+     blue set in pubspec.yaml. -->
+  <defs>
+    <clipPath id="card">
+      <rect x="262" y="360" width="500" height="330" rx="48"/>
+    </clipPath>
+  </defs>
+  <rect x="262" y="360" width="500" height="330" rx="48" fill="#FFFFFF"/>
+  <g clip-path="url(#card)">
+    <rect x="262" y="360" width="500" height="112" fill="#FFF000"/>
+    <rect x="486" y="360" width="52" height="330" fill="#E30613"/>
+  </g>
+  <circle cx="460" cy="350" r="40" fill="#E30613"/>
+  <circle cx="564" cy="350" r="40" fill="#E30613"/>
+  <circle cx="512" cy="362" r="28" fill="#E30613"/>
+</svg>

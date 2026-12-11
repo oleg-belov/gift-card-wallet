@@ -57,7 +57,10 @@ void main() {
     });
 
     test('falls back to unbekannt', () {
-      expect(BalanceParser.parseStatus('something else'), GiftCardStatus.unbekannt);
+      expect(
+        BalanceParser.parseStatus('something else'),
+        GiftCardStatus.unbekannt,
+      );
     });
 
     test('maps the API\'s English status words', () {
@@ -78,10 +81,7 @@ void main() {
     test('parses the API\'s ISO timestamps ("2031-10-31 22:59:59")', () {
       // Real expires_at format of giftyBalanceV2 — before ISO support this
       // returned null and every card lost its expiry date on refresh.
-      expect(
-        BalanceParser.parseExpiry('2031-10-31 22:59:59'),
-        '2031-10-31',
-      );
+      expect(BalanceParser.parseExpiry('2031-10-31 22:59:59'), '2031-10-31');
       expect(BalanceParser.parseExpiry('2031-10-31'), '2031-10-31');
     });
 
@@ -115,7 +115,9 @@ void main() {
     });
 
     test('handles "CHF 200.00" word order', () {
-      final r = BalanceParser.extractFromPageText('CHF 120.00 Aktiv 12.12.2030');
+      final r = BalanceParser.extractFromPageText(
+        'CHF 120.00 Aktiv 12.12.2030',
+      );
       expect(r.balance, 120.00);
       expect(r.status, GiftCardStatus.aktiv);
       expect(r.expiryDate, '2030-12-12');
@@ -134,7 +136,8 @@ void main() {
       // Exact innerText of the AGiftyBalanceCheck result panel for a fully
       // redeemed 100 CHF voucher: status stays "Aktiv", the 0.00 balance is
       // the redemption signal.
-      const page = 'GUTSCHEIN\nPIN\nPin anzeigen\nI am human\n'
+      const page =
+          'GUTSCHEIN\nPIN\nPin anzeigen\nI am human\n'
           'FriendlyCaptcha ⇗\nJETZT ABFRAGEN\nLÖSCHEN\n'
           'Guthaben\n0.00 CHF\nGutschein Status\nAktiv\n'
           'Gültigkeitsdatum\n31.10.2031';
